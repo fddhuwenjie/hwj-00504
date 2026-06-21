@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>社团列表 - 校园社团平台</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="main">
+    <div class="page-title">
+      <div>
+        <h1>🎯 社团列表</h1>
+        <div class="subtitle">探索校园社团，找到属于你的兴趣圈子</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="search-bar" style="margin-bottom:0">
+        <input type="text" id="keywordInput" placeholder="搜索社团名称、简介..." style="flex:1;min-width:240px">
+        <select id="categoryFilter">
+          <option value="">全部分类</option>
+          <option value="学术">学术</option>
+          <option value="体育">体育</option>
+          <option value="艺术">艺术</option>
+          <option value="公益">公益</option>
+          <option value="科技">科技</option>
+          <option value="其他">其他</option>
+        </select>
+        <select id="recruitFilter">
+          <option value="">全部招新状态</option>
+          <option value="open">招新中</option>
+          <option value="closed">已关闭</option>
+        </select>
+        <button class="btn btn-primary" onclick="applyFilters()">🔎 搜索</button>
+        <button class="btn btn-secondary" onclick="resetFilters()">🔄 重置</button>
+      </div>
+    </div>
+
+    <div class="grid grid-3" id="clubGrid"></div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let allClubs = [];
+
+    async function loadClubs() {
+      try {
+        allClubs = await API.get('/clubs');
+        renderClubs(allClubs);
+      } catch (e) {
+        UI.toast('加载社团列表失败', 'error');
+      }
+    }
+
+    function renderClubs(clubs) {
+      const container = document.getElementById('clubGrid');
+      if (!clubs.length) {
+        container.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">📭</div>暂无符合条件的社团</div>`;
+        return;
+      }
+      const gradients = [
+        'linear-gradient(135deg,#667eea 0%,#764ba2 100%)',
+        'linear-gradient(135deg,#f093fb 0%,#f5576c 100%)',
+        'linear-gradient(135deg,#4facfe 0%,#00f2fe 100%)',
+        'linear-gradient(135deg,#43e97b 0%,#38f9d7 100%)',
+        'linear-gradient(135deg,#fa709a 0%,#fee140 100%)',
+        'linear-gradient(135deg,#30cfd0 0%,#330867 100%)',
+        'linear-gradient(135deg,#a8edea 0%,#fed6e3 100%)',
+        'linear-gradient(135deg,#ff9a9e 0%,#fecfef 100%)',
+        'linear-gradient(135deg,#ffecd2 0%,#fcb69f 100%)',
+        'linear-gradient(135deg,#84fab0 0%,#8fd3f4 100%)',
+        'linear-gradient(135deg,#a1c4fd 0%,#c2e9fb 100%)',
+        'linear-gradient(135deg,#fbc2eb 0%,#a6c1ee 100%)'
+      ];
+      container.innerHTML = clubs.map((c, i) => {
+        const desc = c.description ? c.description.length > 60 ? c.description.slice(0, 60) + '...' : c.description : '暂无简介';
+        return `
+          <div class="club-card" onclick="location.href='club-detail.html?id=${c.id}'">
+            <div class="club-banner" style="background:${gradients[i % gradients.length]}">
+              ${c.name.charAt(0)}
+            </div>
+            <div class="club-body">
+              <div class="club-name">${c.name}</div>
+              <div class="club-meta">
+                <span class="badge badge-member">${c.category}</span>
+                <span style="margin-left:8px">👥 ${c.member_count || 0} 人</span>
+              </div>
+              <div class="club-meta" style="margin-bottom:12px;line-height:1.5">${desc}</div>
+              <div class="club-foot">
+                ${UI.badgeStatus(c.recruit_status)}
+                <span style="color:var(--primary);font-size:12px;font-weight:500">查看详情 →</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function applyFilters() {
+      const kw = document.getElementById('keywordInput').value.trim().toLowerCase();
+      const category = document.getElementById('categoryFilter').value;
+      const recruit = document.getElementById('recruitFilter').value;
+
+      const filtered = allClubs.filter(c => {
+        if (category && c.category !== category) return false;
+        if (recruit && c.recruit_status !== recruit) return false;
+        if (kw) {
+          const hay = `${c.name} ${c.description || ''}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+      renderClubs(filtered);
+    }
+
+    function resetFilters() {
+      document.getElementById('keywordInput').value = '';
+      document.getElementById('categoryFilter').value = '';
+      document.getElementById('recruitFilter').value = '';
+      renderClubs(allClubs);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadClubs();
+    });
+  </script>
+</body>
+</html>

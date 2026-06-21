@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>活动详情 - 校园社团平台</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="main" id="mainContent">
+    <div class="empty"><div class="empty-icon">⏳</div>加载中...</div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let currentActivity = null;
+    let currentRegistrations = [];
+    let currentReviews = [];
+    let reviewSummary = null;
+    let myRegistration = null;
+    let myCheckin = null;
+    let retrospective = null;
+
+    function getQueryId() {
+      const params = new URLSearchParams(location.search);
+      return params.get('id');
+    }
+
+    async function loadData() {
+      const id = getQueryId();
+      if (!id) {
+        renderError('缺少活动ID');
+        return;
+      }
+      try {
+        const activity = await API.get(`/activities/${id}`);
+        currentActivity = activity;
+
+        if (App.currentUser && App.userRole === 'student') {
+          const regs = await API.get(`/registrations?activity_id=${id}&student_id=${App.currentUser.id}`);
+          if (regs.length) myRegistration = regs[0];
+
+          const checkins = await API.get(`/checkins?activity_id=${id}&student_id=${App.currentUser.id}`);
+          if (checkins.length) myCheckin = checkins[0];
+        }
+
+        const allRegs = await API.get(`/registrations?activity_id=${id}`);
+        currentRegistrations = allRegs;
+
+        try {
+          const reviews = await API.get(`/reviews?activity_id=${id}`);
+          currentReviews = reviews;
+        } catch (e) { currentReviews = []; }
+
+        try {
+          reviewSummary = await API.get(`/reviews/activity/${id}/summary`);
+        } catch (e) {}
+
+        try {
+          retrospective = await API.get(`/reviews/retrospective/${id}`);
+        } catch (e) {}
+
+        renderDetail();
+      } catch (e) {
+        renderError(e.message || '加载失败');
+      }
+    }
+
+    function renderError(msg) {
+      document.getElementById('mainContent').innerHTML = `
+        <div class="card" style="text-align:center;padding:60px">
+          <div style="font-size:50px;margin-bottom:16px">😢</div>
+          <div style="font-size:18px;font-weight:600;margin-bottom:8px">${msg}</div>
+          <button class="btn btn-primary" style="margin-top:16px" onclick="location.href='activities.html'">← 返回活动列表</button>
+        </div>
+      `;
+    }
+
+    function renderDetail() {
+      const a = currentActivity;
+      const posterStyle = a.poster_url ? `background-image:url(${a.poster_url})` : 'background:linear-gradient(135deg,#667eea 0%,#764ba2 100%)';
+      const regCount = a.registered_count || 0;
+      const max = a.max_participants || 1;
+      const pct = Math.min(100, Math.round(regCount * 100 / max));
+
+      const showAdminTools = App.userRole === 'admin' || (App.currentUser && a.leader_name && App.currentUser.name === a.leader_name);
+
+      let actionBtns = '';
+      if (App.currentUser && App.userRole === 'student') {
+        if (a.status === 'published' || a.status === 'ongoing') {
+          if (myRegistration && myRegistration.status !== 'cancelled') {
+            actionBtns = `<button class="btn btn-danger" onclick="cancelRegistration()">❌ 取消报名</button>`;
+          } else {
+            actionBtns = `<button class="btn btn-success" onclick="showRegisterModal()">📝 立即报名</button>`;
+          }
+        }
+        if (a.status === 'ended' && myCheckin && !currentReviews.find(r => r.student_id === App.currentUser.id)) {
+          actionBtns += `<button class="btn btn-warning" style="margin-left:8px" onclick="showReviewModal()">⭐ 评价活动</button>`;
+        }
+      }
+
+      if (showAdminTools) {
+        if (a.status !== 'ended') {
+          actionBtns += `
+            <button class="btn btn-secondary" style="margin-left:8px" onclick="generateToken()">🔑 生成签到码</button>
+            <button class="btn btn-primary" style="margin-left:8px" onclick="showCheckinEntry()">📋 签到入口</button>
+          `;
+        }
+      }
+
+      let qrSection = '';
+      if (a.status === 'ongoing' && a.checkin_token) {
+        qrSection = `
+          <div class="card" id="qrCard" style="text-align:center">
+            <div class="card-header">
+              <div class="card-title">🔐 活动签到码</div>
+            </div>
+            <div class="qr-code-box">
+              <div style="font-size:14px;color:var(--text-muted);margin-bottom:12px">学生扫码或输入下方签到码完成签到</div>
+              <div class="qr-token" id="qrToken">${a.checkin_token}</div>
+              <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
+                <button class="btn btn-secondary" onclick="copyToken('${a.checkin_token}')">📋 复制签到码</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      let lowScoreWarn = '';
+      if (a.status === 'ended' && reviewSummary && reviewSummary.avg_total && reviewSummary.avg_total < 3 && reviewSummary.review_count >= 2) {
+        lowScoreWarn = `
+          <div class="card" style="background:#fff7ed;border-left:4px solid #f97316">
+            <div style="display:flex;align-items:center;gap:10px">
+              <span style="font-size:28px">⚠️</span>
+              <div>
+                <div style="font-weight:600;color:#9a3412">需要复盘</div>
+                <div style="font-size:13px;color:#b45309">该活动平均评分较低（${reviewSummary.avg_total.toFixed(1)}分），建议组织复盘改进。</div>
+              </div>
+            </div>
+            ${retrospective ? `
+              <div style="margin-top:12px;padding:12px;background:#fff;border-radius:6px">
+                <div style="font-size:13px;font-weight:600;margin-bottom:6px">复盘报告 (${retrospective.author_name || ''})：</div>
+                <div style="font-size:13px;color:var(--text-muted);white-space:pre-wrap">${retrospective.content}</div>
+              </div>
+            ` : ''}
+            ${showAdminTools && !retrospective ? `
+              <button class="btn btn-warning btn-sm" style="margin-top:12px" onclick="showRetrospectiveModal()">📝 提交复盘报告</button>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      document.getElementById('mainContent').innerHTML = `
+        <div style="margin-bottom:16px">
+          <a href="activities.html" style="color:var(--primary);font-size:14px">← 返回活动列表</a>
+        </div>
+
+        <div class="poster-big" style="${posterStyle}"></div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
+            <div style="flex:1;min-width:300px">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+                <h1 style="font-size:24px;font-weight:700">${a.title}</h1>
+                ${UI.badgeStatus(a.status)}
+                ${a.points > 0 ? `<span class="badge" style="background:#fef3c7;color:#92400e">⭐ ${a.points} 积分</span>` : ''}
+                <span class="badge" style="background:#e0e7ff;color:#3730a3">${a.activity_type || '活动'}</span>
+              </div>
+              <div style="color:var(--text-muted);margin-bottom:8px">
+                🎯 举办社团：<strong style="color:var(--text)">${a.club_name || '校园活动'}</strong>
+                ${a.leader_name ? ` (负责人：${a.leader_name})` : ''}
+              </div>
+              <div class="progress-bar" style="max-width:400px;margin:12px 0">
+                <div class="progress-fill" style="width:${pct}%"></div>
+              </div>
+              <div style="color:var(--text-muted);font-size:13px">报名进度：${regCount}/${max} 人 ${a.waitlist_count ? `(候补 ${a.waitlist_count} 人)` : ''}</div>
+            </div>
+            <div>${actionBtns}</div>
+          </div>
+        </div>
+
+        ${lowScoreWarn}
+        ${qrSection}
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">📋 基本信息</div></div>
+          <table>
+            <tr><th style="width:140px">活动时间</th><td>${UI.formatDateTime(a.start_time)} ~ ${UI.formatDateTime(a.end_time)}</td></tr>
+            <tr><th>活动地点</th><td>📍 ${a.location || '待定'}</td></tr>
+            <tr><th>人数上限</th><td>👥 ${a.max_participants} 人${a.venue_capacity ? ` (场地容量：${a.venue_capacity})` : ''}</td></tr>
+            <tr><th>已报名</th><td>✅ ${regCount} 人${a.waitlist_count ? `（候补：${a.waitlist_count}）` : ''}</td></tr>
+            <tr><th>报名截止</th><td>⏰ ${UI.formatDateTime(a.registration_deadline)}</td></tr>
+            <tr><th>活动类型</th><td>${a.activity_type || '未分类'}</td></tr>
+            <tr><th>活动积分</th><td>⭐ ${a.points || 0} 分</td></tr>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">📄 活动详情</div></div>
+          <div style="line-height:1.8;white-space:pre-wrap">${a.details || '暂无活动详情描述'}</div>
+        </div>
+
+        <div class="card">
+          <div class="tabs">
+            <div class="tab active" data-tab="students" onclick="switchTab('students')">👥 已报名学生 (${currentRegistrations.length})</div>
+            <div class="tab" data-tab="reviews" onclick="switchTab('reviews')">⭐ 活动评价 (${currentReviews.length})</div>
+          </div>
+
+          <div id="tab-students" class="tab-content active">
+            ${renderStudentsTab()}
+          </div>
+
+          <div id="tab-reviews" class="tab-content">
+            ${renderReviewsTab()}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStudentsTab() {
+      if (!App.currentUser || (App.userRole !== 'admin' && !currentRegistrations.find(r => r.student_id === App.currentUser?.id))) {
+        return `<div class="empty"><div class="empty-icon">🔒</div>仅管理员和已报名学生可查看</div>`;
+      }
+      if (!currentRegistrations.length) {
+        return `<div class="empty"><div class="empty-icon">📭</div>暂无报名学生</div>`;
+      }
+      return `
+        <table>
+          <thead>
+            <tr><th>学号</th><th>姓名</th><th>报名时间</th><th>状态</th><th>签到状态</th><th>备注</th></tr>
+          </thead>
+          <tbody>
+            ${currentRegistrations.map(r => {
+              const checkin = currentReviews.length ? null : null;
+              return `
+                <tr>
+                  <td>${r.student_no || '-'}</td>
+                  <td>${r.student_name || '-'}</td>
+                  <td>${UI.formatDateTime(r.registered_at)}</td>
+                  <td>${UI.badgeStatus(r.status, 'reg')}</td>
+                  <td>-</td>
+                  <td style="color:var(--text-muted);font-size:12px">${r.remark || '-'}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderReviewsTab() {
+      if (currentActivity.status !== 'ended') {
+        return `<div class="empty"><div class="empty-icon">⏳</div>活动结束后开放评价</div>`;
+      }
+
+      let summaryHtml = '';
+      if (reviewSummary && reviewSummary.review_count > 0) {
+        const avgTotal = parseFloat(reviewSummary.avg_total) || 0;
+        summaryHtml = `
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px;padding:16px;background:#f9fafb;border-radius:8px">
+            <div style="text-align:center">
+              <div style="font-size:28px;font-weight:700;color:var(--primary)">${avgTotal.toFixed(1)}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:4px">综合评分</div>
+              <div style="margin-top:4px">${UI.ratingStars(avgTotal)}</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:20px;font-weight:700">${(parseFloat(reviewSummary.avg_org)||0).toFixed(1)}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:4px">组织评分</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:20px;font-weight:700">${(parseFloat(reviewSummary.avg_content)||0).toFixed(1)}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:4px">内容评分</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:20px;font-weight:700">${(parseFloat(reviewSummary.avg_venue)||0).toFixed(1)}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:4px">场地评分</div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (!currentReviews.length) {
+        return summaryHtml + `<div class="empty"><div class="empty-icon">⭐</div>暂无评价，成为第一个评价的人吧</div>`;
+      }
+
+      const reviewsHtml = currentReviews.map(r => {
+        const total = (r.organization_rating + r.content_rating + r.venue_rating) / 3;
+        return `
+          <div style="padding:16px 0;border-bottom:1px solid var(--border)">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="display:flex;align-items:center;gap:10px">
+                <span class="avatar" style="width:36px;height:36px;font-size:14px">${(r.student_name || '?').charAt(0)}</span>
+                <div>
+                  <div style="font-weight:600">${r.student_name || '匿名'} <span style="font-size:12px;color:var(--text-muted);font-weight:normal">(${r.student_no || '-'})</span></div>
+                  <div style="font-size:12px;color:var(--text-muted)">${UI.formatDateTime(r.created_at)}</div>
+                </div>
+              </div>
+              <div>${UI.ratingStars(total)}</div>
+            </div>
+            <div style="display:flex;gap:16px;font-size:12px;color:var(--text-muted);margin-bottom:8px">
+              <span>组织：${r.organization_rating}星</span>
+              <span>内容：${r.content_rating}星</span>
+              <span>场地：${r.venue_rating}星</span>
+            </div>
+            ${r.comment ? `<div style="color:var(--text);line-height:1.7;white-space:pre-wrap">${r.comment}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      return summaryHtml + reviewsHtml;
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab[data-tab="${name}"]`).classList.add('active');
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      document.getElementById(`tab-${name}`).classList.add('active');
+    }
+
+    function showRegisterModal() {
+      if (!App.requireStudent()) return;
+      const user = App.currentUser;
+      UI.modal(`
+        <h3>📝 活动报名</h3>
+        <div style="padding:12px;background:#eff6ff;border-radius:6px;margin-bottom:16px">
+          <strong>${currentActivity.title}</strong>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px">
+            🕐 ${UI.formatDateTime(currentActivity.start_time)} · 📍 ${currentActivity.location || '待定'}
+          </div>
+        </div>
+        <div class="form-group">
+          <label>手机号</label>
+          <input type="text" id="regPhone" value="${user.phone || ''}" placeholder="请输入手机号">
+        </div>
+        <div class="form-group">
+          <label>备注</label>
+          <textarea id="regRemark" rows="3" placeholder="选填..."></textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitRegistration()">✅ 确认报名</button>
+        </div>
+      `, 480);
+    }
+
+    async function submitRegistration() {
+      const phone = document.getElementById('regPhone').value.trim();
+      const remark = document.getElementById('regRemark').value.trim();
+      try {
+        const resp = await API.post('/registrations', {
+          activity_id: currentActivity.id,
+          student_id: App.currentUser.id,
+          phone, remark
+        });
+        UI.toast(resp.message || '报名成功！', 'success');
+        UI.closeModal();
+        loadData();
+      } catch (e) {
+        UI.toast(e.message || '报名失败', 'error');
+      }
+    }
+
+    async function cancelRegistration() {
+      if (!myRegistration) return;
+      if (!confirm('确定要取消报名吗？')) return;
+      try {
+        await API.post(`/registrations/${myRegistration.id}/cancel`);
+        UI.toast('取消报名成功', 'success');
+        loadData();
+      } catch (e) {
+        UI.toast(e.message || '取消失败', 'error');
+      }
+    }
+
+    function showReviewModal() {
+      UI.modal(`
+        <h3>⭐ 评价活动</h3>
+        <div style="padding:12px;background:#fef3c7;border-radius:6px;margin-bottom:16px">
+          请为「${currentActivity.title}」评分，帮助我们改进活动质量
+        </div>
+        <div class="form-group">
+          <label>组织评分 *</label>
+          <div id="star-org" style="font-size:28px;cursor:pointer"></div>
+        </div>
+        <div class="form-group">
+          <label>内容评分 *</label>
+          <div id="star-content" style="font-size:28px;cursor:pointer"></div>
+        </div>
+        <div class="form-group">
+          <label>场地评分 *</label>
+          <div id="star-venue" style="font-size:28px;cursor:pointer"></div>
+        </div>
+        <div class="form-group">
+          <label>评论内容</label>
+          <textarea id="reviewComment" rows="4" placeholder="分享您的感受和建议..."></textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitReview()">📤 提交评价</button>
+        </div>
+      `, 500);
+      initStars();
+    }
+
+    let starVals = { org: 0, content: 0, venue: 0 };
+    function initStars() {
+      ['org', 'content', 'venue'].forEach(key => {
+        const el = document.getElementById(`star-${key}`);
+        let html = '';
+        for (let i = 1; i <= 5; i++) {
+          html += `<span data-v="${i}" style="margin-right:4px" class="rating-star">☆</span>`;
+        }
+        el.innerHTML = html;
+        el.querySelectorAll('.rating-star').forEach(s => {
+          s.onclick = () => {
+            starVals[key] = parseInt(s.dataset.v);
+            updateStars(key);
+          };
+          s.onmouseenter = () => hoverStars(key, parseInt(s.dataset.v));
+          s.onmouseleave = () => updateStars(key);
+        });
+      });
+    }
+    function hoverStars(key, v) {
+      const el = document.getElementById(`star-${key}`);
+      el.querySelectorAll('.rating-star').forEach(s => {
+        s.textContent = parseInt(s.dataset.v) <= v ? '★' : '☆';
+        s.style.color = parseInt(s.dataset.v) <= v ? '#fbbf24' : '#d1d5db';
+      });
+    }
+    function updateStars(key) {
+      hoverStars(key, starVals[key]);
+    }
+
+    async function submitReview() {
+      const { org, content, venue } = starVals;
+      if (!org || !content || !venue) {
+        return UI.toast('请完成三项评分', 'warning');
+      }
+      const comment = document.getElementById('reviewComment').value.trim();
+      try {
+        await API.post('/reviews', {
+          activity_id: currentActivity.id,
+          student_id: App.currentUser.id,
+          organization_rating: org,
+          content_rating: content,
+          venue_rating: venue,
+          comment
+        });
+        UI.toast('评价成功，感谢您的反馈！', 'success');
+        UI.closeModal();
+        loadData();
+      } catch (e) {
+        UI.toast(e.message || '评价失败', 'error');
+      }
+    }
+
+    async function generateToken() {
+      try {
+        const resp = await API.post(`/activities/${currentActivity.id}/generate-token`);
+        UI.toast(resp.message || '签到码已生成', 'success');
+        loadData();
+      } catch (e) {
+        UI.toast(e.message || '生成失败', 'error');
+      }
+    }
+
+    function showCheckinEntry() {
+      UI.modal(`
+        <h3>📋 签到入口</h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+          <div class="card" style="text-align:center;margin:0;cursor:pointer" onclick="showQrCheckin()">
+            <div style="font-size:36px;margin-bottom:8px">📱</div>
+            <div style="font-weight:600">扫码签到</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px">展示签到码</div>
+          </div>
+          <div class="card" style="text-align:center;margin:0;cursor:pointer" onclick="showManualCheckin()">
+            <div style="font-size:36px;margin-bottom:8px">✍️</div>
+            <div style="font-weight:600">手动签到</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px">批量勾选签到</div>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);padding:8px;background:#f9fafb;border-radius:6px">
+          当前签到码：<strong style="color:var(--primary)">${currentActivity.checkin_token || '(未生成)'}</strong>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:12px">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">关闭</button>
+        </div>
+      `, 480);
+    }
+
+    function showQrCheckin() {
+      const token = currentActivity.checkin_token;
+      UI.modal(`
+        <h3>📱 扫码签到</h3>
+        <div class="qr-code-box">
+          <div style="font-size:14px;color:var(--text-muted);margin-bottom:12px">请学生在页面输入签到码</div>
+          <div class="qr-token">${token || '请先生成签到码'}</div>
+          ${token ? `<button class="btn btn-secondary" onclick="copyToken('${token}')" style="margin-top:8px">📋 复制签到码</button>` : ''}
+        </div>
+      `, 440);
+    }
+
+    function showManualCheckin() {
+      const registered = currentRegistrations.filter(r => r.status === 'registered');
+      if (!registered.length) {
+        UI.toast('暂无已报名学生', 'warning');
+        return;
+      }
+      UI.modal(`
+        <h3>✍️ 手动签到</h3>
+        <div style="max-height:400px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">
+          ${registered.map(r => `
+            <div style="display:flex;align-items:center;padding:10px;border-bottom:1px solid var(--border);gap:10px">
+              <input type="checkbox" value="${r.student_id}" class="check-student">
+              <input type="checkbox" value="${r.student_id}" class="late-student" style="margin-right:10px" title="标记迟到">
+              <span style="font-size:12px;color:var(--warning)">迟到</span>
+              <div style="flex:1">
+                <div style="font-weight:600">${r.student_name}</div>
+                <div style="font-size:12px;color:var(--text-muted)">${r.student_no}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitManualCheckin()">✅ 确认签到</button>
+        </div>
+      `, 520);
+    }
+
+    async function submitManualCheckin() {
+      const student_ids = [...document.querySelectorAll('.check-student:checked')].map(c => parseInt(c.value));
+      const late_ids = [...document.querySelectorAll('.late-student:checked')].map(c => parseInt(c.value));
+      if (!student_ids.length) {
+        return UI.toast('请选择要签到的学生', 'warning');
+      }
+      try {
+        const resp = await API.post('/checkins/manual', {
+          activity_id: currentActivity.id,
+          student_ids, late_ids
+        });
+        UI.toast(resp.message || '签到完成', 'success');
+        UI.closeModal();
+        loadData();
+      } catch (e) {
+        UI.toast(e.message || '签到失败', 'error');
+      }
+    }
+
+    function copyToken(token) {
+      navigator.clipboard.writeText(token).then(() => {
+        UI.toast('签到码已复制', 'success');
+      }).catch(() => {
+        UI.toast('复制失败，请手动复制', 'error');
+      });
+    }
+
+    function showRetrospectiveModal() {
+      UI.modal(`
+        <h3>📝 提交复盘报告</h3>
+        <div style="padding:10px;background:#eff6ff;border-radius:6px;margin-bottom:12px;font-size:13px">
+          请分析活动不足之处，并提出改进建议
+        </div>
+        <div class="form-group">
+          <label>复盘内容 *</label>
+          <textarea id="retroContent" rows="6" placeholder="问题分析、改进建议..."></textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitRetrospective()">📤 提交</button>
+        </div>
+      `, 520);
+    }
+
+    async function submitRetrospective() {
+      const content = document.getElementById('retroContent').value.trim();
+      if (!content) return UI.toast('请填写复盘内容', 'warning');
+      try {
+        await API.post('/reviews/retrospective', {
+          activity_id: currentActivity.id,
+          author_id: App.currentUser.id,
+          content
+        });
+        UI.toast('复盘报告提交成功', 'success');
+        UI.closeModal();
+        loadData();
+      } catch (e) {
+        UI.toast(e.message || '提交失败', 'error');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadData);
+  </script>
+</body>
+</html>

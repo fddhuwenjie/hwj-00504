@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>社团详情 - 校园社团平台</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="main">
+    <div id="clubContent"></div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let clubData = null;
+    const clubId = new URLSearchParams(location.search).get('id');
+
+    async function loadClubDetail() {
+      if (!clubId) {
+        document.getElementById('clubContent').innerHTML = `<div class="empty"><div class="empty-icon">❌</div>缺少社团ID参数</div>`;
+        return;
+      }
+      try {
+        clubData = await API.get('/clubs/' + clubId);
+        renderClubDetail();
+      } catch (e) {
+        UI.toast(e.message || '加载社团详情失败', 'error');
+        document.getElementById('clubContent').innerHTML = `<div class="empty"><div class="empty-icon">😢</div>社团不存在或加载失败</div>`;
+      }
+    }
+
+    function isLeader() {
+      if (!App.currentUser || App.userRole !== 'student') return false;
+      const members = clubData.members || [];
+      const me = members.find(m => m.student_id === App.currentUser.id);
+      return me && me.role === 'leader';
+    }
+
+    function isMember(status = 'approved') {
+      if (!App.currentUser) return false;
+      const members = clubData.members || [];
+      return members.some(m => m.student_id === App.currentUser.id && m.status === status);
+    }
+
+    function renderClubDetail() {
+      const c = clubData;
+      const gradients = [
+        'linear-gradient(135deg,#667eea 0%,#764ba2 100%)',
+        'linear-gradient(135deg,#f093fb 0%,#f5576c 100%)',
+        'linear-gradient(135deg,#4facfe 0%,#00f2fe 100%)',
+        'linear-gradient(135deg,#43e97b 0%,#38f9d7 100%)',
+        'linear-gradient(135deg,#fa709a 0%,#fee140 100%)',
+        'linear-gradient(135deg,#30cfd0 0%,#330867 100%)'
+      ];
+      const bannerBg = gradients[(c.id - 1) % gradients.length];
+
+      const isLeaderUser = isLeader();
+      const isApprovedMember = isMember('approved');
+      const isPendingMember = isMember('pending');
+      const isStudent = App.currentUser && App.userRole === 'student';
+
+      let applyBtnHtml = '';
+      if (isStudent && !isApprovedMember && !isPendingMember) {
+        applyBtnHtml = `<button class="btn btn-primary" onclick="applyJoin()" style="margin-left:12px">📝 申请加入</button>`;
+      } else if (isPendingMember) {
+        applyBtnHtml = `<span class="badge badge-pending" style="margin-left:12px;padding:6px 14px">⏳ 审核中</span>`;
+      } else if (isApprovedMember && !isLeaderUser) {
+        applyBtnHtml = `<span class="badge badge-approved" style="margin-left:12px;padding:6px 14px">✅ 已加入</span>`;
+      }
+
+      const tabs = [
+        { key: 'info', label: '基本信息', icon: '📋' },
+        { key: 'members', label: '成员列表', icon: '👥' },
+        { key: 'activities', label: '活动列表', icon: '📅' }
+      ];
+      if (isLeaderUser) {
+        tabs.push({ key: 'applications', label: '加入申请', icon: '📝' });
+      }
+
+      document.getElementById('clubContent').innerHTML = `
+        <div class="card" style="padding:0;overflow:hidden;margin-bottom:24px">
+          <div style="height:220px;background:${bannerBg};display:flex;align-items:center;padding:0 32px;position:relative">
+            <div style="width:100px;height:100px;border-radius:16px;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.1);flex-shrink:0">
+              ${c.name.charAt(0)}
+            </div>
+            <div style="margin-left:24px;color:#fff;flex:1">
+              <h1 style="font-size:28px;font-weight:700;margin-bottom:10px">${c.name}</h1>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+                <span class="badge" style="background:rgba(255,255,255,.25);color:#fff">${c.category}</span>
+                ${UI.badgeStatus(c.recruit_status)}
+                <span style="opacity:.9">👥 ${c.member_count || 0} 人</span>
+              </div>
+              <div style="font-size:14px;opacity:.92">
+                ${UI.icon('👤')} 负责人：${c.leader_name || '待定'}
+                ${c.leader_phone ? `&nbsp;&nbsp;${UI.icon('📞')} ${c.leader_phone}` : ''}
+                ${c.contact ? `&nbsp;&nbsp;${UI.icon('💬')} ${c.contact}` : ''}
+              </div>
+            </div>
+            <div style="display:flex;align-items:center">
+              <button class="btn" style="background:rgba(255,255,255,.2);color:#fff" onclick="location.href='clubs.html'">← 返回列表</button>
+              ${applyBtnHtml}
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="tabs">
+            ${tabs.map(t => `<div class="tab ${t.key === 'info' ? 'active' : ''}" data-tab="${t.key}" onclick="switchTab('${t.key}')">${t.icon} ${t.label}</div>`).join('')}
+          </div>
+
+          <div class="tab-content active" id="tab-info">
+            ${renderTabInfo()}
+          </div>
+
+          <div class="tab-content" id="tab-members">
+            ${renderTabMembers()}
+          </div>
+
+          <div class="tab-content" id="tab-activities">
+            ${renderTabActivities()}
+          </div>
+
+          ${isLeaderUser ? `<div class="tab-content" id="tab-applications">${renderTabApplications()}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function renderTabInfo() {
+      const c = clubData;
+      return `
+        <div class="grid grid-2">
+          <div>
+            <h3 style="font-size:16px;font-weight:600;margin-bottom:16px;color:var(--primary)">📌 社团基本信息</h3>
+            <table style="margin-bottom:20px">
+              <tr><td style="width:120px;background:#f9fafb;font-weight:500">社团名称</td><td>${c.name}</td></tr>
+              <tr><td style="background:#f9fafb;font-weight:500">社团分类</td><td><span class="badge badge-member">${c.category}</span></td></tr>
+              <tr><td style="background:#f9fafb;font-weight:500">招新状态</td><td>${UI.badgeStatus(c.recruit_status)}</td></tr>
+              <tr><td style="background:#f9fafb;font-weight:500">成员人数</td><td>${c.member_count || 0} 人</td></tr>
+              <tr><td style="background:#f9fafb;font-weight:500">负责人</td><td>${c.leader_name || '待定'}</td></tr>
+              <tr><td style="background:#f9fafb;font-weight:500">联系方式</td><td>${c.contact || '-'}</td></tr>
+              <tr><td style="background:#f9fafb;font-weight:500">创建时间</td><td>${UI.formatDateTime(c.created_at)}</td></tr>
+            </table>
+          </div>
+          <div>
+            <h3 style="font-size:16px;font-weight:600;margin-bottom:16px;color:var(--primary)">📝 社团简介</h3>
+            <div style="background:#f9fafb;padding:20px;border-radius:8px;line-height:1.8;min-height:260px;white-space:pre-wrap">${c.description || '暂无简介'}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTabMembers() {
+      const members = clubData.members || [];
+      const approved = members.filter(m => m.status === 'approved');
+      if (!approved.length) {
+        return `<div class="empty"><div class="empty-icon">👥</div>暂无成员</div>`;
+      }
+      return `
+        <table>
+          <thead>
+            <tr>
+              <th style="width:60px">#</th>
+              <th>姓名</th>
+              <th>学号</th>
+              <th>专业/年级</th>
+              <th>电话</th>
+              <th>角色</th>
+              <th>加入时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${approved.map((m, i) => `
+              <tr>
+                <td>${i + 1}</td>
+                <td style="font-weight:500">
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span class="avatar" style="width:28px;height:28px;font-size:12px">${m.name ? m.name.charAt(0) : 'U'}</span>
+                    ${m.name || '-'}
+                  </div>
+                </td>
+                <td>${m.student_no || '-'}</td>
+                <td>${m.major || ''} ${m.grade || ''}</td>
+                <td>${m.phone || '-'}</td>
+                <td>${UI.badgeStatus(m.role)}</td>
+                <td>${UI.formatDateTime(m.applied_at)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderTabActivities() {
+      const acts = clubData.activities || [];
+      if (!acts.length) {
+        return `<div class="empty"><div class="empty-icon">📅</div>暂无活动</div>`;
+      }
+      return `
+        <div class="grid grid-2">
+          ${acts.map(a => {
+            const regCount = a.registered_count || 0;
+            const max = a.max_participants || 1;
+            const pct = Math.min(100, Math.round(regCount * 100 / max));
+            const gradients = [
+              'linear-gradient(135deg,#667eea 0%,#764ba2 100%)',
+              'linear-gradient(135deg,#f093fb 0%,#f5576c 100%)',
+              'linear-gradient(135deg,#4facfe 0%,#00f2fe 100%)',
+              'linear-gradient(135deg,#43e97b 0%,#38f9d7 100%)',
+              'linear-gradient(135deg,#fa709a 0%,#fee140 100%)'
+            ];
+            const posterStyle = a.poster_url ? `background-image:url(${a.poster_url})` : `background:${gradients[(a.id - 1) % gradients.length]}`;
+            return `
+              <div class="activity-card" onclick="location.href='activity-detail.html?id=${a.id}'">
+                <div class="activity-poster" style="${posterStyle}">
+                  <span class="activity-tag">${a.activity_type || '社团活动'}</span>
+                  <span class="activity-status">${UI.badgeStatus(a.status)}</span>
+                </div>
+                <div class="activity-body">
+                  <div class="activity-title">${a.title}</div>
+                  <div class="activity-meta">🕐 ${UI.formatDateTime(a.start_time)}</div>
+                  <div class="activity-meta">📍 ${a.location || '待定'}</div>
+                  <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+                  <div class="activity-foot">
+                    <span style="color:var(--text-muted);font-size:12px">报名 ${regCount}/${max}</span>
+                    <span style="color:var(--primary);font-size:12px;font-weight:500">详情 →</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderTabApplications() {
+      const members = clubData.members || [];
+      const pending = members.filter(m => m.status === 'pending');
+      if (!pending.length) {
+        return `<div class="empty"><div class="empty-icon">📝</div>暂无待审核的申请</div>`;
+      }
+      return `
+        <table>
+          <thead>
+            <tr>
+              <th style="width:60px">#</th>
+              <th>姓名</th>
+              <th>学号</th>
+              <th>专业/年级</th>
+              <th>电话</th>
+              <th>申请时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pending.map((m, i) => `
+              <tr>
+                <td>${i + 1}</td>
+                <td style="font-weight:500">
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span class="avatar" style="width:28px;height:28px;font-size:12px">${m.name ? m.name.charAt(0) : 'U'}</span>
+                    ${m.name || '-'}
+                  </div>
+                </td>
+                <td>${m.student_no || '-'}</td>
+                <td>${m.major || ''} ${m.grade || ''}</td>
+                <td>${m.phone || '-'}</td>
+                <td>${UI.formatDateTime(m.applied_at)}</td>
+                <td>
+                  <button class="btn btn-success btn-sm" onclick="reviewMember(${m.id}, 'approved')">✅ 通过</button>
+                  <button class="btn btn-danger btn-sm" onclick="reviewMember(${m.id}, 'rejected')" style="margin-left:6px">❌ 拒绝</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function switchTab(key) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab[data-tab="${key}"]`).classList.add('active');
+      document.getElementById(`tab-${key}`).classList.add('active');
+    }
+
+    async function applyJoin() {
+      if (!App.requireStudent()) return;
+      try {
+        const resp = await API.post(`/clubs/${clubId}/members/apply`, { student_id: App.currentUser.id });
+        UI.toast(resp.message || '申请成功', 'success');
+        await loadClubDetail();
+      } catch (e) {
+        UI.toast(e.message || '申请失败', 'error');
+      }
+    }
+
+    async function reviewMember(memberId, status) {
+      const confirmText = status === 'approved' ? '确定通过该成员的加入申请吗？' : '确定拒绝该成员的加入申请吗？';
+      if (!confirm(confirmText)) return;
+      try {
+        const resp = await API.post(`/clubs/${clubId}/members/${memberId}/review`, { status });
+        UI.toast(resp.message || '审核成功', 'success');
+        await loadClubDetail();
+      } catch (e) {
+        UI.toast(e.message || '审核失败', 'error');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadClubDetail();
+    });
+  </script>
+</body>
+</html>

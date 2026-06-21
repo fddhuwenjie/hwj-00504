@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>个人中心 - 校园社团平台</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="main" id="mainContent">
+    <div class="empty"><div class="empty-icon">⏳</div>加载中...</div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let profileData = null;
+
+    async function loadProfile() {
+      if (!App.currentUser) {
+        document.getElementById('mainContent').innerHTML = `
+          <div class="card" style="text-align:center;padding:60px">
+            <div style="font-size:50px;margin-bottom:16px">🔒</div>
+            <div style="font-size:18px;font-weight:600;margin-bottom:8px">请先登录</div>
+            <div style="color:var(--text-muted);margin-bottom:20px">登录后查看个人中心内容</div>
+            <button class="btn btn-primary" onclick="App.showLogin()">去登录</button>
+          </div>
+        `;
+        return;
+      }
+      if (App.userRole !== 'student') {
+        document.getElementById('mainContent').innerHTML = `
+          <div class="card" style="text-align:center;padding:60px">
+            <div style="font-size:50px;margin-bottom:16px">ℹ️</div>
+            <div style="font-size:18px;font-weight:600;margin-bottom:8px">管理员无需访问此页面</div>
+            <button class="btn btn-primary" style="margin-top:16px" onclick="location.href='admin.html'">前往管理后台 →</button>
+          </div>
+        `;
+        return;
+      }
+      try {
+        profileData = await API.get(`/students/${App.currentUser.id}`);
+        renderProfile();
+      } catch (e) {
+        UI.toast('加载个人信息失败', 'error');
+      }
+    }
+
+    function renderProfile() {
+      const u = profileData;
+      const name = u.name || '用户';
+      const initial = name.charAt(0);
+      const unreadCount = (u.notifications || []).filter(n => !n.is_read).length;
+
+      document.getElementById('mainContent').innerHTML = `
+        <div class="card" style="background:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%);color:#fff;margin-bottom:24px">
+          <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+            <div style="width:100px;height:100px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;color:var(--primary)">${initial}</div>
+            <div style="flex:1;min-width:200px">
+              <h1 style="font-size:26px;font-weight:700;margin-bottom:4px">${name}</h1>
+              <div style="opacity:.9;margin-bottom:10px">
+                ${u.student_no} · ${u.major || '未填专业'} · ${u.grade || '未填年级'}
+              </div>
+              <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;opacity:.9">
+                <span>📱 ${u.phone || '未绑定手机'}</span>
+                <span>📧 ${u.email || '未绑定邮箱'}</span>
+              </div>
+            </div>
+            <div style="text-align:center;background:rgba(255,255,255,.15);padding:16px 28px;border-radius:12px">
+              <div style="font-size:36px;font-weight:700">${u.total_points || 0}</div>
+              <div style="font-size:12px;opacity:.9;margin-top:2px">总积分 ⭐</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="tabs">
+            <div class="tab active" data-tab="activities" onclick="switchTab('activities')">📅 我的活动</div>
+            <div class="tab" data-tab="points" onclick="switchTab('points')">⭐ 积分明细</div>
+            <div class="tab" data-tab="clubs" onclick="switchTab('clubs')">🎯 我的社团</div>
+            <div class="tab" data-tab="reviews" onclick="switchTab('reviews')">⭐ 评价记录</div>
+            <div class="tab" data-tab="notifs" onclick="switchTab('notifs')">🔔 通知中心${unreadCount ? ` <span class="badge" style="background:#ef4444;color:#fff;margin-left:4px">${unreadCount}</span>` : ''}</div>
+          </div>
+
+          <div id="tab-activities" class="tab-content active">
+            ${renderActivitiesTab()}
+          </div>
+          <div id="tab-points" class="tab-content">
+            ${renderPointsTab()}
+          </div>
+          <div id="tab-clubs" class="tab-content">
+            ${renderClubsTab()}
+          </div>
+          <div id="tab-reviews" class="tab-content">
+            ${renderReviewsTab()}
+          </div>
+          <div id="tab-notifs" class="tab-content">
+            ${renderNotifsTab()}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderActivitiesTab() {
+      const acts = profileData.activities || [];
+      if (!acts.length) {
+        return `<div class="empty"><div class="empty-icon">📭</div>暂无活动记录，去<a href="activities.html" style="color:var(--primary)">活动列表</a>看看吧</div>`;
+      }
+      return `
+        <table>
+          <thead>
+            <tr>
+              <th>活动</th>
+              <th>举办社团</th>
+              <th>活动时间</th>
+              <th>报名时间</th>
+              <th>报名状态</th>
+              <th>签到状态</th>
+              <th>积分</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${acts.map(r => {
+              const canCancel = r.status === 'registered' && new Date(r.start_time) > new Date();
+              const checkinBadge = r.checkin_status
+                ? UI.badgeStatus(r.checkin_status)
+                : `<span style="color:var(--text-muted);font-size:12px">未签到</span>`;
+              return `
+                <tr>
+                  <td><a href="activity-detail.html?id=${r.activity_id}" style="color:var(--primary);font-weight:500">${r.activity_title || '未知活动'}</a></td>
+                  <td>${r.club_name || '-'}</td>
+                  <td style="font-size:12px">${UI.formatDateTime(r.start_time)}</td>
+                  <td style="font-size:12px">${UI.formatDateTime(r.registered_at)}</td>
+                  <td>${UI.badgeStatus(r.status, 'reg')}</td>
+                  <td>${checkinBadge}</td>
+                  <td>${r.points ? `⭐ ${r.points}` : '-'}</td>
+                  <td>
+                    ${canCancel && r.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" onclick="cancelReg('${r.id}','${r.activity_title}')">取消</button>` : '-'}
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderPointsTab() {
+      const records = profileData.point_records || [];
+      if (!records.length) {
+        return `<div class="empty"><div class="empty-icon">⭐</div>暂无积分记录，参加活动赢取积分吧</div>`;
+      }
+      return `
+        <div class="timeline">
+          ${records.map(r => {
+            const isPlus = r.points > 0;
+            return `
+              <div class="timeline-item">
+                <div class="timeline-title">
+                  <span style="color:${isPlus ? 'var(--secondary)' : 'var(--danger)'};font-weight:700;margin-right:8px">
+                    ${isPlus ? '+' : ''}${r.points} 分
+                  </span>
+                  ${r.reason || '积分变动'}
+                </div>
+                <div class="timeline-meta">
+                  ${r.activity_title ? `活动：${r.activity_title}` : ''}
+                  · ${UI.formatDateTime(r.created_at)}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderClubsTab() {
+      const clubs = profileData.clubs || [];
+      if (!clubs.length) {
+        return `<div class="empty"><div class="empty-icon">🎯</div>暂无加入社团，去<a href="clubs.html" style="color:var(--primary)">社团列表</a>申请加入吧</div>`;
+      }
+      const gradients = [
+        'linear-gradient(135deg,#667eea 0%,#764ba2 100%)',
+        'linear-gradient(135deg,#f093fb 0%,#f5576c 100%)',
+        'linear-gradient(135deg,#4facfe 0%,#00f2fe 100%)',
+        'linear-gradient(135deg,#43e97b 0%,#38f9d7 100%)'
+      ];
+      return `
+        <div class="grid grid-3">
+          ${clubs.map((c, i) => `
+            <div class="club-card" onclick="location.href='club-detail.html?id=${c.club_id}'">
+              <div class="club-banner" style="background:${gradients[i % gradients.length]}">
+                ${(c.name || '社').charAt(0)}
+              </div>
+              <div class="club-body">
+                <div class="club-name">${c.name}</div>
+                <div class="club-meta">${c.category || '未分类'} · ${c.contact || ''}</div>
+                <div class="club-meta" style="margin-bottom:10px">
+                  申请时间：${UI.formatDateTime(c.applied_at)}
+                </div>
+                <div class="club-foot">
+                  ${c.role === 'leader' ? UI.badgeStatus('leader') : UI.badgeStatus(c.status)}
+                  <span style="color:var(--primary);font-size:12px;font-weight:500">详情 →</span>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderReviewsTab() {
+      const reviews = profileData.reviews || [];
+      if (!reviews.length) {
+        return `<div class="empty"><div class="empty-icon">💬</div>暂无评价记录</div>`;
+      }
+      return `
+        <div>
+          ${reviews.map(r => {
+            const total = (r.organization_rating + r.content_rating + r.venue_rating) / 3;
+            return `
+              <div style="padding:16px 0;border-bottom:1px solid var(--border)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <div style="font-weight:600">
+                    <a href="activity-detail.html?id=${r.activity_id}" style="color:var(--primary)">${r.activity_title || '未知活动'}</a>
+                  </div>
+                  <div>${UI.ratingStars(total)}</div>
+                </div>
+                <div style="display:flex;gap:16px;font-size:12px;color:var(--text-muted);margin-bottom:8px">
+                  <span>组织：${r.organization_rating}星</span>
+                  <span>内容：${r.content_rating}星</span>
+                  <span>场地：${r.venue_rating}星</span>
+                  <span style="margin-left:auto">${UI.formatDateTime(r.created_at)}</span>
+                </div>
+                ${r.comment ? `<div style="line-height:1.7;color:var(--text);white-space:pre-wrap">${r.comment}</div>` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderNotifsTab() {
+      const notifs = profileData.notifications || [];
+      const unreadCount = notifs.filter(n => !n.is_read).length;
+      return `
+        ${unreadCount > 0 ? `
+          <div style="margin-bottom:12px;text-align:right">
+            <button class="btn btn-secondary btn-sm" onclick="markAllRead()">📖 一键已读</button>
+          </div>
+        ` : ''}
+        <div class="notif-list">
+          ${!notifs.length ? `
+            <div class="empty"><div class="empty-icon">🔔</div>暂无通知</div>
+          ` : notifs.map(n => `
+            <div class="notif-item ${n.is_read ? '' : 'unread'}" onclick="openNotif(${n.id})">
+              <div class="notif-title">
+                ${n.is_read ? '' : '🔴 '}${n.title || '通知'}
+              </div>
+              <div class="notif-content">${n.content || ''}</div>
+              <div class="notif-time">${UI.formatDateTime(n.created_at)}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab[data-tab="${name}"]`).classList.add('active');
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      document.getElementById(`tab-${name}`).classList.add('active');
+    }
+
+    async function cancelReg(regId, actTitle) {
+      if (!confirm(`确定取消活动「${actTitle}」的报名吗？`)) return;
+      try {
+        await API.post(`/registrations/${regId}/cancel`);
+        UI.toast('取消报名成功', 'success');
+        loadProfile();
+      } catch (e) {
+        UI.toast(e.message || '取消失败', 'error');
+      }
+    }
+
+    async function openNotif(notifId) {
+      try {
+        await API.post(`/students/notifications/${notifId}/read`);
+        const notif = (profileData.notifications || []).find(n => n.id === notifId);
+        if (notif) notif.is_read = 1;
+        renderProfile();
+        if (notif) {
+          setTimeout(() => {
+            UI.modal(`
+              <h3>${notif.title || '通知详情'}</h3>
+              <div style="padding:12px;background:#f9fafb;border-radius:6px;white-space:pre-wrap;line-height:1.8">${notif.content || ''}</div>
+              <div style="text-align:right;margin-top:12px">
+                <button class="btn btn-secondary" onclick="UI.closeModal()">关闭</button>
+              </div>
+            `, 480);
+          }, 100);
+        }
+      } catch (e) {
+        UI.toast('读取通知失败', 'error');
+      }
+    }
+
+    async function markAllRead() {
+      try {
+        await API.post(`/students/${App.currentUser.id}/notifications/read-all`);
+        (profileData.notifications || []).forEach(n => n.is_read = 1);
+        UI.toast('全部已标记为已读', 'success');
+        renderProfile();
+      } catch (e) {
+        UI.toast(e.message || '操作失败', 'error');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadProfile);
+  </script>
+</body>
+</html>

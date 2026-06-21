@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>首页 - 校园社团平台</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="main">
+    <div class="page-title">
+      <div>
+        <h1>校园社团平台</h1>
+        <div class="subtitle">发现精彩社团，参与丰富活动，开启多彩校园生活</div>
+      </div>
+    </div>
+
+    <div class="grid grid-4" id="statsGrid" style="margin-bottom:24px"></div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">🔍 搜索活动与社团</div>
+      </div>
+      <div class="search-bar" style="margin-bottom:0">
+        <input type="text" id="keywordInput" placeholder="搜索活动/社团名称、关键字..." style="flex:1;min-width:240px">
+        <select id="statusFilter">
+          <option value="">全部状态</option>
+          <option value="published">报名中</option>
+          <option value="ongoing">进行中</option>
+          <option value="ended">已结束</option>
+        </select>
+        <select id="categoryFilter">
+          <option value="">全部分类</option>
+          <option value="学术">学术</option>
+          <option value="体育">体育</option>
+          <option value="艺术">艺术</option>
+          <option value="公益">公益</option>
+          <option value="科技">科技</option>
+          <option value="其他">其他</option>
+        </select>
+        <button class="btn btn-primary" onclick="applyFilters()">🔎 搜索</button>
+        <button class="btn btn-secondary" onclick="resetFilters()">🔄 重置</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📅 最新活动</div>
+        <button class="btn btn-sm btn-secondary" onclick="location.href='activities.html'">查看全部 →</button>
+      </div>
+      <div class="grid grid-3" id="activityGrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">🔥 热门社团</div>
+        <button class="btn btn-sm btn-secondary" onclick="location.href='clubs.html'">查看全部 →</button>
+      </div>
+      <div id="hotClubsContainer" style="display:flex;gap:16px;overflow-x:auto;padding-bottom:8px"></div>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let allActivities = [];
+    let allClubs = [];
+
+    async function loadStats() {
+      try {
+        const data = await API.get('/stats/overview');
+        const cards = [
+          { icon: '🎯', num: data.club_count || 0, label: '社团数', color: '#4f46e5', bg: '#e0e7ff' },
+          { icon: '📚', num: data.student_count || 0, label: '学生数', color: '#10b981', bg: '#d1fae5' },
+          { icon: '🎊', num: data.activity_count || 0, label: '活动数', color: '#f59e0b', bg: '#fef3c7' },
+          { icon: '⭐', num: data.total_points_issued || 0, label: '总积分', color: '#ef4444', bg: '#fee2e2' }
+        ];
+        document.getElementById('statsGrid').innerHTML = cards.map(c => `
+          <div class="stat-card">
+            <div>
+              <div class="stat-num" style="color:${c.color}">${c.num}</div>
+              <div class="stat-label">${c.label}</div>
+            </div>
+            <div class="stat-icon" style="background:${c.bg};color:${c.color}">${c.icon}</div>
+          </div>
+        `).join('');
+      } catch (e) {
+        UI.toast('加载统计数据失败', 'error');
+      }
+    }
+
+    async function loadActivities() {
+      try {
+        const list = await API.get('/activities?status=published');
+        const list2 = await API.get('/activities?status=ongoing');
+        allActivities = [...list, ...list2];
+        renderActivities(allActivities);
+      } catch (e) {
+        UI.toast('加载活动失败', 'error');
+      }
+    }
+
+    async function loadClubs() {
+      try {
+        allClubs = await API.get('/clubs');
+        renderHotClubs(allClubs);
+      } catch (e) {
+        UI.toast('加载社团失败', 'error');
+      }
+    }
+
+    function renderActivities(list) {
+      const container = document.getElementById('activityGrid');
+      if (!list.length) {
+        container.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">📭</div>暂无活动</div>`;
+        return;
+      }
+      container.innerHTML = list.slice(0, 6).map(a => {
+        const poster = a.poster_url || '';
+        const regCount = a.registered_count || 0;
+        const max = a.max_participants || 1;
+        const pct = Math.min(100, Math.round(regCount * 100 / max));
+        const posterStyle = poster ? `background-image:url(${poster})` : 'background:linear-gradient(135deg,#667eea 0%,#764ba2 100%)';
+        return `
+          <div class="activity-card" onclick="location.href='activity-detail.html?id=${a.id}'">
+            <div class="activity-poster" style="${posterStyle}">
+              <span class="activity-tag">${a.club_name || '校园活动'}</span>
+              <span class="activity-status">${UI.badgeStatus(a.status)}</span>
+            </div>
+            <div class="activity-body">
+              <div class="activity-title">${a.title}</div>
+              <div class="activity-meta">🕐 ${UI.formatDateTime(a.start_time)}</div>
+              <div class="activity-meta">📍 ${a.location || '待定'}</div>
+              <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+              <div class="activity-foot">
+                <span style="color:var(--text-muted);font-size:12px">报名 ${regCount}/${max} 人</span>
+                <span class="btn btn-primary btn-sm">详情 →</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderHotClubs(clubs) {
+      const container = document.getElementById('hotClubsContainer');
+      if (!clubs.length) {
+        container.innerHTML = `<div class="empty" style="flex:1"><div class="empty-icon">📭</div>暂无社团</div>`;
+        return;
+      }
+      const gradients = [
+        'linear-gradient(135deg,#667eea 0%,#764ba2 100%)',
+        'linear-gradient(135deg,#f093fb 0%,#f5576c 100%)',
+        'linear-gradient(135deg,#4facfe 0%,#00f2fe 100%)',
+        'linear-gradient(135deg,#43e97b 0%,#38f9d7 100%)',
+        'linear-gradient(135deg,#fa709a 0%,#fee140 100%)',
+        'linear-gradient(135deg,#30cfd0 0%,#330867 100%)',
+        'linear-gradient(135deg,#a8edea 0%,#fed6e3 100%)',
+        'linear-gradient(135deg,#ff9a9e 0%,#fecfef 100%)'
+      ];
+      const sorted = [...clubs].sort((a, b) => (b.member_count || 0) - (a.member_count || 0)).slice(0, 8);
+      container.innerHTML = sorted.map((c, i) => `
+        <div class="club-card" onclick="location.href='club-detail.html?id=${c.id}'" style="min-width:220px;flex-shrink:0">
+          <div class="club-banner" style="background:${gradients[i % gradients.length]}">
+            ${c.name.charAt(0)}
+          </div>
+          <div class="club-body">
+            <div class="club-name">${c.name}</div>
+            <div class="club-meta">${c.category} · 👥 ${c.member_count || 0}人</div>
+            <div class="club-foot">
+              ${UI.badgeStatus(c.recruit_status)}
+              <span style="color:var(--primary);font-size:12px;font-weight:500">查看 →</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function applyFilters() {
+      const kw = document.getElementById('keywordInput').value.trim().toLowerCase();
+      const status = document.getElementById('statusFilter').value;
+      const category = document.getElementById('categoryFilter').value;
+
+      let filtered = allActivities.filter(a => {
+        if (status && a.status !== status) return false;
+        if (category && a.club_category !== category) return false;
+        if (kw) {
+          const hay = `${a.title} ${a.details} ${a.club_name || ''}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+      renderActivities(filtered);
+
+      if (category || kw) {
+        let filteredClubs = allClubs.filter(c => {
+          if (category && c.category !== category) return false;
+          if (kw) {
+            const hay = `${c.name} ${c.description || ''}`.toLowerCase();
+            if (!hay.includes(kw)) return false;
+          }
+          return true;
+        });
+        renderHotClubs(filteredClubs);
+      }
+    }
+
+    function resetFilters() {
+      document.getElementById('keywordInput').value = '';
+      document.getElementById('statusFilter').value = '';
+      document.getElementById('categoryFilter').value = '';
+      renderActivities(allActivities);
+      renderHotClubs(allClubs);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadStats();
+      loadActivities();
+      loadClubs();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>活动列表 - 校园社团平台</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="main">
+    <div class="page-title">
+      <div>
+        <h1>📅 活动列表</h1>
+        <div class="subtitle">发现精彩校园活动，报名参加，赢取积分</div>
+      </div>
+      <button class="btn btn-primary" id="createActivityBtn" style="display:none" onclick="showCreateModal()">➕ 发布活动</button>
+    </div>
+
+    <div class="card">
+      <div class="search-bar" style="margin-bottom:0">
+        <input type="text" id="keywordInput" placeholder="搜索活动标题、详情..." style="flex:1;min-width:240px" oninput="applyFilters()">
+        <select id="statusFilter" onchange="applyFilters()">
+          <option value="">全部状态</option>
+          <option value="published">报名中</option>
+          <option value="ongoing">进行中</option>
+          <option value="ended">已结束</option>
+        </select>
+        <select id="typeFilter" onchange="applyFilters()">
+          <option value="">全部类型</option>
+          <option value="讲座">讲座</option>
+          <option value="比赛">比赛</option>
+          <option value="工作坊">工作坊</option>
+          <option value="演出">演出</option>
+          <option value="志愿服务">志愿服务</option>
+          <option value="培训">培训</option>
+          <option value="沙龙">沙龙</option>
+        </select>
+        <button class="btn btn-secondary" onclick="resetFilters()">🔄 重置</button>
+      </div>
+    </div>
+
+    <div class="grid grid-3" id="activityGrid"></div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let allActivities = [];
+    let allVenues = [];
+    let allClubs = [];
+
+    async function loadActivities() {
+      try {
+        allActivities = await API.get('/activities');
+        applyFilters();
+      } catch (e) {
+        UI.toast('加载活动列表失败', 'error');
+      }
+    }
+
+    async function loadVenues() {
+      try {
+        allVenues = await API.get('/auth/venues');
+      } catch (e) {}
+    }
+
+    async function loadClubs() {
+      try {
+        allClubs = await API.get('/clubs');
+      } catch (e) {}
+    }
+
+    function applyFilters() {
+      const kw = document.getElementById('keywordInput').value.trim().toLowerCase();
+      const status = document.getElementById('statusFilter').value;
+      const type = document.getElementById('typeFilter').value;
+
+      const filtered = allActivities.filter(a => {
+        if (status && a.status !== status) return false;
+        if (type && a.activity_type !== type) return false;
+        if (kw) {
+          const hay = `${a.title} ${a.details || ''} ${a.club_name || ''}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+      renderActivities(filtered);
+    }
+
+    function resetFilters() {
+      document.getElementById('keywordInput').value = '';
+      document.getElementById('statusFilter').value = '';
+      document.getElementById('typeFilter').value = '';
+      renderActivities(allActivities);
+    }
+
+    function renderActivities(list) {
+      const container = document.getElementById('activityGrid');
+      if (!list.length) {
+        container.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">📭</div>暂无符合条件的活动</div>`;
+        return;
+      }
+      const gradients = [
+        'linear-gradient(135deg,#667eea 0%,#764ba2 100%)',
+        'linear-gradient(135deg,#f093fb 0%,#f5576c 100%)',
+        'linear-gradient(135deg,#4facfe 0%,#00f2fe 100%)',
+        'linear-gradient(135deg,#43e97b 0%,#38f9d7 100%)',
+        'linear-gradient(135deg,#fa709a 0%,#fee140 100%)',
+        'linear-gradient(135deg,#30cfd0 0%,#330867 100%)'
+      ];
+      container.innerHTML = list.map((a, i) => {
+        const poster = a.poster_url || '';
+        const regCount = a.registered_count || 0;
+        const max = a.max_participants || 1;
+        const pct = Math.min(100, Math.round(regCount * 100 / max));
+        const posterStyle = poster ? `background-image:url(${poster})` : `background:${gradients[i % gradients.length]}`;
+        return `
+          <div class="activity-card" onclick="location.href='activity-detail.html?id=${a.id}'">
+            <div class="activity-poster" style="${posterStyle}">
+              <span class="activity-tag">${a.activity_type || '活动'}</span>
+              <span class="activity-status">${UI.badgeStatus(a.status)}</span>
+            </div>
+            <div class="activity-body">
+              <div class="activity-title">${a.title}</div>
+              <div class="activity-meta">🎯 ${a.club_name || '校园活动'}</div>
+              <div class="activity-meta">🕐 ${UI.formatDateTime(a.start_time)}</div>
+              <div class="activity-meta">📍 ${a.location || '待定'}</div>
+              <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+              <div class="activity-foot">
+                <div>
+                  <span style="color:var(--text-muted);font-size:12px">报名 ${regCount}/${max} 人</span>
+                  ${a.points > 0 ? `<span class="badge" style="background:#fef3c7;color:#92400e;margin-left:6px">⭐ ${a.points}分</span>` : ''}
+                </div>
+                <span class="btn btn-primary btn-sm">详情 →</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function showCreateModal() {
+      if (App.userRole !== 'admin') {
+        if (!App.currentUser || App.userRole !== 'student') {
+          App.showLogin();
+          return;
+        }
+      }
+      const venueOptions = allVenues.map(v => `<option value="${v.id}">${v.name} (容量${v.capacity})</option>`).join('');
+      const clubOptions = allClubs.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+
+      UI.modal(`
+        <h3>📢 发布新活动</h3>
+        <div class="form-group">
+          <label>活动标题 *</label>
+          <input type="text" id="actTitle" placeholder="请输入活动标题">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>所属社团 *</label>
+            <select id="actClub">
+              <option value="">请选择社团</option>
+              ${clubOptions}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>活动类型</label>
+            <select id="actType">
+              <option value="">请选择</option>
+              <option value="讲座">讲座</option>
+              <option value="比赛">比赛</option>
+              <option value="工作坊">工作坊</option>
+              <option value="演出">演出</option>
+              <option value="志愿服务">志愿服务</option>
+              <option value="培训">培训</option>
+              <option value="沙龙">沙龙</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>开始时间 *</label>
+            <input type="datetime-local" id="actStart">
+          </div>
+          <div class="form-group">
+            <label>结束时间 *</label>
+            <input type="datetime-local" id="actEnd">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>场地选择</label>
+            <select id="actVenue">
+              <option value="">无/自定义地点</option>
+              ${venueOptions}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>自定义地点</label>
+            <input type="text" id="actLocation" placeholder="选填，不选场地时必填">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>人数上限 *</label>
+            <input type="number" id="actMax" value="50" min="1">
+          </div>
+          <div class="form-group">
+            <label>报名截止时间 *</label>
+            <input type="datetime-local" id="actDeadline">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>活动积分</label>
+            <input type="number" id="actPoints" value="0" min="0">
+          </div>
+          <div class="form-group">
+            <label>海报URL</label>
+            <input type="text" id="actPoster" placeholder="https://...">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>活动详情</label>
+          <textarea id="actDetails" rows="4" placeholder="请输入活动详情描述..."></textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitActivity()">🚀 发布活动</button>
+        </div>
+      `, 560);
+    }
+
+    async function submitActivity() {
+      const club_id = document.getElementById('actClub').value;
+      const title = document.getElementById('actTitle').value.trim();
+      const activity_type = document.getElementById('actType').value;
+      const start_time = document.getElementById('actStart').value;
+      const end_time = document.getElementById('actEnd').value;
+      const venue_id = document.getElementById('actVenue').value;
+      const location = document.getElementById('actLocation').value.trim();
+      const max_participants = parseInt(document.getElementById('actMax').value);
+      const registration_deadline = document.getElementById('actDeadline').value;
+      const points = parseInt(document.getElementById('actPoints').value) || 0;
+      const poster_url = document.getElementById('actPoster').value.trim();
+      const details = document.getElementById('actDetails').value.trim();
+
+      if (!club_id || !title || !start_time || !end_time || !max_participants || !registration_deadline) {
+        return UI.toast('请填写所有必填字段', 'warning');
+      }
+      if (!venue_id && !location) {
+        return UI.toast('请选择场地或填写自定义地点', 'warning');
+      }
+
+      try {
+        const resp = await API.post('/activities', {
+          club_id: parseInt(club_id), title, activity_type,
+          start_time: start_time.replace('T', ' ') + ':00',
+          end_time: end_time.replace('T', ' ') + ':00',
+          venue_id: venue_id ? parseInt(venue_id) : null,
+          location: location || '',
+          max_participants,
+          registration_deadline: registration_deadline.replace('T', ' ') + ':00',
+          points, poster_url, details
+        });
+        if (resp.warnings && resp.warnings.length) {
+          UI.toast(resp.warnings.join('；'), 'warning');
+        }
+        UI.toast('发布成功！', 'success');
+        UI.closeModal();
+        loadActivities();
+      } catch (e) {
+        UI.toast(e.message || '发布失败', 'error');
+      }
+    }
+
+    function initCreateBtn() {
+      const btn = document.getElementById('createActivityBtn');
+      if (App.userRole === 'admin' || (App.currentUser && App.userRole === 'student')) {
+        btn.style.display = 'inline-flex';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initCreateBtn();
+      loadActivities();
+      loadVenues();
+      loadClubs();
+    });
+  </script>
+</body>
+</html>

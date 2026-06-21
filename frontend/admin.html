@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>管理后台 - 校园社团平台</title>
+  <link rel="stylesheet" href="css/app.css">
+  <style>
+    .heatmap-grid {
+      display: grid;
+      gap: 4px;
+      margin-top: 12px;
+    }
+    .heatmap-header {
+      display: grid;
+      gap: 4px;
+      margin-bottom: 8px;
+      font-weight: 600;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .heatmap-row {
+      display: grid;
+      gap: 4px;
+      align-items: center;
+    }
+    .heatmap-label {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 0;
+    }
+    .action-col {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .table-scroll {
+      overflow-x: auto;
+    }
+    .chart-box {
+      width: 100%;
+      height: 300px;
+    }
+    .admin-page-title {
+      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+      color: #fff;
+      padding: 20px 24px;
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+    }
+    .admin-page-title h1 { font-size: 22px; font-weight: 700; }
+    .admin-page-title .subtitle { opacity: .9; font-size: 13px; margin-top: 4px; }
+    .sub-card-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .member-list {
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    .low-score-badge {
+      background: #fee2e2;
+      color: #991b1b;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="main">
+    <div class="admin-page-title">
+      <h1>📊 管理后台</h1>
+      <div class="subtitle">数据监控 · 内容管理 · 系统运营</div>
+    </div>
+
+    <div class="grid grid-4" id="overviewStats" style="margin-bottom:24px"></div>
+
+    <div class="card">
+      <div class="tabs" id="adminTabs">
+        <div class="tab active" data-tab="stats">📊 数据统计</div>
+        <div class="tab" data-tab="ranking">🏆 排行榜</div>
+        <div class="tab" data-tab="venue">🏟️ 场地热力</div>
+        <div class="tab" data-tab="clubs">👥 社团管理</div>
+        <div class="tab" data-tab="activities">📅 活动管理</div>
+        <div class="tab" data-tab="students">👨‍🎓 学生管理</div>
+      </div>
+
+      <div class="tab-content active" id="tab-stats">
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:16px">
+          <div class="sub-card-title">📈 活动数量趋势（近30天）</div>
+          <canvas id="chartActivityTrend" class="chart-box"></canvas>
+        </div>
+        <div class="grid grid-2">
+          <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:0">
+            <div class="sub-card-title">📊 报名转化率与签到率</div>
+            <canvas id="chartConversionRate" class="chart-box"></canvas>
+          </div>
+          <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:0">
+            <div class="sub-card-title">🥧 分类分布</div>
+            <canvas id="chartCategoryDist" class="chart-box"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="tab-ranking">
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:16px">
+          <div class="sub-card-title">🔥 热门社团 Top10</div>
+          <div class="table-scroll">
+            <table id="hotClubsTable">
+              <thead>
+                <tr>
+                  <th>排名</th>
+                  <th>社团</th>
+                  <th>分类</th>
+                  <th>成员数</th>
+                  <th>举办活动</th>
+                  <th>总报名数</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:16px">
+          <div class="sub-card-title">⭐ 学生参与排行 Top20</div>
+          <div class="table-scroll">
+            <table id="studentRankingTable">
+              <thead>
+                <tr>
+                  <th>排名</th>
+                  <th>姓名</th>
+                  <th>学号</th>
+                  <th>专业</th>
+                  <th>年级</th>
+                  <th>积分</th>
+                  <th>参加活动数</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:0">
+          <div class="sub-card-title">🌟 社团评分榜</div>
+          <div class="table-scroll">
+            <table id="clubRankingTable">
+              <thead>
+                <tr>
+                  <th>排名</th>
+                  <th>社团</th>
+                  <th>分类</th>
+                  <th>评价数</th>
+                  <th>平均星级评分</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="tab-venue">
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:16px">
+          <div class="sub-card-title">🏟️ 场地使用总次数排名</div>
+          <div class="table-scroll">
+            <table id="venueRankTable">
+              <thead>
+                <tr>
+                  <th>排名</th>
+                  <th>场地名称</th>
+                  <th>位置</th>
+                  <th>容量</th>
+                  <th>使用次数</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:16px">
+          <div class="sub-card-title">📅 按星期分布热力矩阵</div>
+          <div id="venueHeatmap"></div>
+        </div>
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:0">
+          <div class="sub-card-title">⏰ 按时段分布</div>
+          <canvas id="chartVenueTime" class="chart-box"></canvas>
+        </div>
+      </div>
+
+      <div class="tab-content" id="tab-clubs">
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:0">
+          <div class="card-header">
+            <div class="card-title">👥 社团列表</div>
+            <div class="search-bar" style="margin-bottom:0">
+              <select id="clubCategoryFilter">
+                <option value="">全部分类</option>
+                <option value="学术">学术</option>
+                <option value="体育">体育</option>
+                <option value="艺术">艺术</option>
+                <option value="公益">公益</option>
+                <option value="科技">科技</option>
+                <option value="其他">其他</option>
+              </select>
+              <select id="clubStatusFilter">
+                <option value="">全部状态</option>
+                <option value="open">招新中</option>
+                <option value="closed">已关闭</option>
+              </select>
+              <button class="btn btn-primary" onclick="loadClubs()">🔎 筛选</button>
+              <button class="btn btn-success" onclick="showAddClubModal()">➕ 新增社团</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table id="clubsTable">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>社团名称</th>
+                  <th>分类</th>
+                  <th>社长</th>
+                  <th>成员数</th>
+                  <th>招新状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="tab-activities">
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:16px">
+          <div class="card-header">
+            <div class="card-title">📅 活动列表</div>
+            <div class="search-bar" style="margin-bottom:0">
+              <select id="actStatusFilter">
+                <option value="">全部状态</option>
+                <option value="published">报名中</option>
+                <option value="ongoing">进行中</option>
+                <option value="ended">已结束</option>
+                <option value="cancelled">已取消</option>
+              </select>
+              <button class="btn btn-primary" onclick="loadActivities()">🔎 筛选</button>
+              <button class="btn btn-warning" onclick="showBatchCheckinModal()">📝 批量签到</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table id="activitiesTable">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>活动标题</th>
+                  <th>社团</th>
+                  <th>时间</th>
+                  <th>报名/上限</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:0">
+          <div class="card-header">
+            <div class="card-title">⚠️ 低分活动复盘（评分 &lt; 3.0）</div>
+            <button class="btn btn-sm btn-secondary" onclick="loadLowScoreActivities()">🔄 刷新</button>
+          </div>
+          <div class="table-scroll">
+            <table id="lowScoreTable">
+              <thead>
+                <tr>
+                  <th>活动ID</th>
+                  <th>活动标题</th>
+                  <th>所属社团</th>
+                  <th>平均评分</th>
+                  <th>评价数</th>
+                  <th>复盘状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="tab-students">
+        <div class="card" style="box-shadow:none;border:1px solid var(--border);margin-bottom:0">
+          <div class="card-header">
+            <div class="card-title">👨‍🎓 学生列表</div>
+            <div class="search-bar" style="margin-bottom:0">
+              <input type="text" id="studentKeyword" placeholder="搜索姓名/学号/专业..." style="min-width:200px">
+              <input type="text" id="studentMajor" placeholder="专业筛选" style="min-width:140px">
+              <input type="text" id="studentGrade" placeholder="年级筛选" style="min-width:120px">
+              <button class="btn btn-primary" onclick="loadStudents()">🔎 搜索</button>
+              <button class="btn btn-success" onclick="showAddStudentModal()">➕ 新增学生</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table id="studentsTable">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>学号</th>
+                  <th>姓名</th>
+                  <th>性别</th>
+                  <th>专业</th>
+                  <th>年级</th>
+                  <th>积分</th>
+                  <th>报名/签到</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let venueHeatmapData = [];
+    let allClubsList = [];
+    let allActivitiesList = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!App.requireAdmin()) return;
+
+      document.querySelectorAll('#adminTabs .tab').forEach(tab => {
+        tab.onclick = () => switchTab(tab.dataset.tab);
+      });
+
+      loadOverviewStats();
+      loadStatsTab();
+    });
+
+    function switchTab(tabName) {
+      document.querySelectorAll('#adminTabs .tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+      document.getElementById(`tab-${tabName}`).classList.add('active');
+
+      switch (tabName) {
+        case 'stats': loadStatsTab(); break;
+        case 'ranking': loadRankingTab(); break;
+        case 'venue': loadVenueTab(); break;
+        case 'clubs': loadClubs(); break;
+        case 'activities': loadActivities(); loadLowScoreActivities(); break;
+        case 'students': loadStudents(); break;
+      }
+    }
+
+    async function loadOverviewStats() {
+      try {
+        const d = await API.get('/stats/overview');
+        const cards = [
+          { icon: '🎯', num: d.club_count || 0, label: '社团数', color: '#4f46e5', bg: '#e0e7ff' },
+          { icon: '👨‍🎓', num: d.student_count || 0, label: '学生数', color: '#10b981', bg: '#d1fae5' },
+          { icon: '📅', num: d.activity_count || 0, label: '活动数', color: '#f59e0b', bg: '#fef3c7' },
+          { icon: '📝', num: d.registration_count || 0, label: '报名人次', color: '#ef4444', bg: '#fee2e2' },
+          { icon: '✅', num: d.checkin_count || 0, label: '签到人次', color: '#8b5cf6', bg: '#ede9fe' },
+          { icon: '⭐', num: d.review_count || 0, label: '评价数', color: '#ec4899', bg: '#fce7f3' },
+          { icon: '💎', num: d.total_points_issued || 0, label: '发放积分', color: '#06b6d4', bg: '#cffafe' },
+          { icon: '🏟️', num: 0, label: '场地数', color: '#84cc16', bg: '#ecfccb' }
+        ];
+        const venues = await API.get('/stats/venue-heatmap');
+        cards[7].num = venues.length || 0;
+        document.getElementById('overviewStats').innerHTML = cards.map(c => `
+          <div class="stat-card">
+            <div>
+              <div class="stat-num" style="color:${c.color}">${c.num}</div>
+              <div class="stat-label">${c.label}</div>
+            </div>
+            <div class="stat-icon" style="background:${c.bg};color:${c.color}">${c.icon}</div>
+          </div>
+        `).join('');
+      } catch (e) {
+        UI.toast('加载统计概览失败', 'error');
+      }
+    }
+
+    async function loadStatsTab() {
+      try {
+        const [trend, conversion, category] = await Promise.all([
+          API.get('/stats/activity-trend?days=30'),
+          API.get('/stats/conversion-rate'),
+          API.get('/stats/category-distribution')
+        ]);
+
+        const labels = trend.map(t => t.date);
+        chartLine('chartActivityTrend', labels, [
+          { label: '新增活动', data: trend.map(t => t.new_activities), color: '#4f46e5' },
+          { label: '举办活动', data: trend.map(t => t.held_activities), color: '#10b981' },
+          { label: '新增报名', data: trend.map(t => t.new_registrations), color: '#f59e0b' }
+        ]);
+
+        const convLabels = conversion.map(c => c.title.length > 10 ? c.title.slice(0, 10) + '...' : c.title);
+        chartBar('chartConversionRate', convLabels, [
+          { label: '报名转化率%', data: conversion.map(c => c.registration_rate), color: '#4f46e5' },
+          { label: '签到率%', data: conversion.map(c => c.checkin_rate), color: '#10b981' }
+        ]);
+
+        const pieData = category.map(c => ({ label: c.category, value: c.activity_count || c.club_count }));
+        chartPie('chartCategoryDist', pieData);
+
+      } catch (e) {
+        UI.toast('加载统计数据失败', 'error');
+      }
+    }
+
+    async function loadRankingTab() {
+      try {
+        const [hotClubs, studentRanking, clubRanking] = await Promise.all([
+          API.get('/stats/hot-clubs'),
+          API.get('/stats/student-ranking'),
+          API.get('/reviews/club-ranking')
+        ]);
+
+        const hcBody = document.querySelector('#hotClubsTable tbody');
+        hcBody.innerHTML = hotClubs.length ? hotClubs.map((c, i) => `
+          <tr>
+            <td><strong style="color:${i < 3 ? '#ef4444' : ''}">${i + 1}</strong></td>
+            <td><a href="club-detail.html?id=${c.id}" style="color:var(--primary);font-weight:500">${c.name}</a></td>
+            <td>${c.category}</td>
+            <td>${c.member_count || 0}</td>
+            <td>${c.activity_count || 0}</td>
+            <td>${c.total_registrations || 0}</td>
+          </tr>
+        `).join('') : `<tr><td colspan="6" class="empty"><div class="empty-icon">📭</div>暂无数据</td></tr>`;
+
+        const srBody = document.querySelector('#studentRankingTable tbody');
+        srBody.innerHTML = studentRanking.length ? studentRanking.map((s, i) => `
+          <tr>
+            <td><strong style="color:${i < 3 ? '#ef4444' : ''}">${i + 1}</strong></td>
+            <td>${s.name}</td>
+            <td>${s.student_no}</td>
+            <td>${s.major || '-'}</td>
+            <td>${s.grade || '-'}</td>
+            <td><strong style="color:#f59e0b">${s.total_points || 0}</strong></td>
+            <td>${s.participated_activities || 0}</td>
+          </tr>
+        `).join('') : `<tr><td colspan="7" class="empty"><div class="empty-icon">📭</div>暂无数据</td></tr>`;
+
+        const crBody = document.querySelector('#clubRankingTable tbody');
+        crBody.innerHTML = clubRanking.length ? clubRanking.map((c, i) => `
+          <tr>
+            <td><strong style="color:${i < 3 ? '#ef4444' : ''}">${i + 1}</strong></td>
+            <td><a href="club-detail.html?id=${c.id}" style="color:var(--primary);font-weight:500">${c.name}</a></td>
+            <td>${c.category}</td>
+            <td>${c.total_reviews}</td>
+            <td>${UI.ratingStars(c.avg_rating)}</td>
+          </tr>
+        `).join('') : `<tr><td colspan="5" class="empty"><div class="empty-icon">📭</div>暂无数据</td></tr>`;
+
+      } catch (e) {
+        UI.toast('加载排行榜数据失败', 'error');
+      }
+    }
+
+    async function loadVenueTab() {
+      try {
+        const data = await API.get('/stats/venue-heatmap');
+        venueHeatmapData = data;
+
+        const vrBody = document.querySelector('#venueRankTable tbody');
+        vrBody.innerHTML = data.length ? data.map((v, i) => `
+          <tr>
+            <td><strong style="color:${i < 3 ? '#ef4444' : ''}">${i + 1}</strong></td>
+            <td>${v.name}</td>
+            <td>${v.location || '-'}</td>
+            <td>${v.capacity || '-'}</td>
+            <td><strong>${v.usage_count || 0}</strong></td>
+          </tr>
+        `).join('') : `<tr><td colspan="5" class="empty"><div class="empty-icon">📭</div>暂无场地数据</td></tr>`;
+
+        renderVenueHeatmap(data);
+
+        const totalMorning = data.reduce((s, v) => s + (v.morning || 0), 0);
+        const totalNoon = data.reduce((s, v) => s + (v.noon || 0), 0);
+        const totalAfternoon = data.reduce((s, v) => s + (v.afternoon || 0), 0);
+        const totalEvening = data.reduce((s, v) => s + (v.evening || 0), 0);
+        chartBar('chartVenueTime', ['上午(8-11)', '中午(12-14)', '下午(15-18)', '晚上(19+)'], [
+          { label: '使用次数', data: [totalMorning, totalNoon, totalAfternoon, totalEvening], color: '#4f46e5' }
+        ]);
+
+      } catch (e) {
+        UI.toast('加载场地热力数据失败', 'error');
+      }
+    }
+
+    function renderVenueHeatmap(data) {
+      const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      const keys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+      const maxVal = Math.max(...data.flatMap(v => keys.map(k => v[k] || 0)), 1);
+
+      const container = document.getElementById('venueHeatmap');
+      if (!data.length) {
+        container.innerHTML = '<div class="empty"><div class="empty-icon">📭</div>暂无数据</div>';
+        return;
+      }
+
+      const colSize = data.length + 1;
+      let html = `<div class="heatmap-header" style="grid-template-columns:100px repeat(${data.length}, 1fr)">`;
+      html += '<div class="heatmap-label">星期</div>';
+      data.forEach(v => {
+        html += `<div style="text-align:center;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.name}">${v.name.length > 6 ? v.name.slice(0, 6) : v.name}</div>`;
+      });
+      html += '</div>';
+
+      html += '<div class="heatmap-grid">';
+      weekdays.forEach((wd, wi) => {
+        html += `<div class="heatmap-row" style="grid-template-columns:100px repeat(${data.length}, 1fr)">`;
+        html += `<div class="heatmap-label">${wd}</div>`;
+        data.forEach(v => {
+          const val = v[keys[wi]] || 0;
+          let heatLevel = 0;
+          if (val > 0) heatLevel = Math.min(5, Math.ceil((val / maxVal) * 5));
+          html += `<div class="heatmap-cell heat-${heatLevel}" title="${v.name} ${wd}: ${val}次">${val || ''}</div>`;
+        });
+        html += '</div>';
+      });
+      html += '</div>';
+
+      html += `<div style="display:flex;gap:12px;margin-top:16px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--text-muted)">`;
+      html += '<span>强度：</span>';
+      for (let i = 0; i <= 5; i++) {
+        html += `<div class="heatmap-cell heat-${i}" style="width:28px;height:24px;padding:0">${i}</div>`;
+      }
+      html += '</div>';
+
+      container.innerHTML = html;
+    }
+
+    async function loadClubs() {
+      try {
+        const category = document.getElementById('clubCategoryFilter').value;
+        const status = document.getElementById('clubStatusFilter').value;
+        let url = '/clubs';
+        const params = [];
+        if (category) params.push(`category=${encodeURIComponent(category)}`);
+        if (status) params.push(`recruit_status=${status}`);
+        if (params.length) url += '?' + params.join('&');
+        const clubs = await API.get(url);
+        allClubsList = clubs;
+
+        const body = document.querySelector('#clubsTable tbody');
+        body.innerHTML = clubs.length ? clubs.map(c => `
+          <tr>
+            <td>${c.id}</td>
+            <td><a href="javascript:viewClubDetail(${c.id})" style="color:var(--primary);font-weight:500">${c.name}</a></td>
+            <td>${c.category}</td>
+            <td>${c.leader_name || '-'}</td>
+            <td>${c.member_count || 0}</td>
+            <td>${UI.badgeStatus(c.recruit_status)}</td>
+            <td class="action-col">
+              <button class="btn btn-sm btn-secondary" onclick="showEditClubModal(${c.id})">✏️ 编辑</button>
+              <button class="btn btn-sm btn-warning" onclick="toggleClubRecruit(${c.id}, '${c.recruit_status}')">
+                ${c.recruit_status === 'open' ? '🔒 关闭招新' : '🔓 开启招新'}
+              </button>
+              <button class="btn btn-sm btn-danger" onclick="deleteClub(${c.id})">🗑️ 删除</button>
+            </td>
+          </tr>
+        `).join('') : `<tr><td colspan="7" class="empty"><div class="empty-icon">📭</div>暂无社团</td></tr>`;
+      } catch (e) {
+        UI.toast(e.message || '加载社团列表失败', 'error');
+      }
+    }
+
+    async function showAddClubModal() {
+      let students = [];
+      try {
+        students = await API.get('/students');
+      } catch (e) { students = []; }
+
+      UI.modal(`
+        <h3>➕ 新增社团</h3>
+        <div class="form-group">
+          <label>社团名称 *</label>
+          <input type="text" id="newClubName" placeholder="请输入社团名称">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>分类 *</label>
+            <select id="newClubCategory">
+              <option value="学术">学术</option>
+              <option value="体育">体育</option>
+              <option value="艺术">艺术</option>
+              <option value="公益">公益</option>
+              <option value="科技">科技</option>
+              <option value="其他">其他</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>招新状态</label>
+            <select id="newClubStatus">
+              <option value="open">招新中</option>
+              <option value="closed">已关闭</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>社长</label>
+          <select id="newClubLeader">
+            <option value="">暂不指定</option>
+            ${students.map(s => `<option value="${s.id}">${s.name} (${s.student_no})</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>联系方式</label>
+          <input type="text" id="newClubContact" placeholder="如：微信/QQ/邮箱等">
+        </div>
+        <div class="form-group">
+          <label>社团简介</label>
+          <textarea id="newClubDesc" rows="4" placeholder="请输入社团简介"></textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitAddClub()">创建社团</button>
+        </div>
+      `, 560);
+    }
+
+    async function submitAddClub() {
+      const name = document.getElementById('newClubName').value.trim();
+      const category = document.getElementById('newClubCategory').value;
+      const description = document.getElementById('newClubDesc').value.trim();
+      const leader_id = document.getElementById('newClubLeader').value || null;
+      const contact = document.getElementById('newClubContact').value.trim();
+      const recruit_status = document.getElementById('newClubStatus').value;
+
+      if (!name) return UI.toast('请输入社团名称', 'error');
+
+      try {
+        await API.post('/clubs', { name, category, description, leader_id, contact, recruit_status });
+        UI.toast('创建成功', 'success');
+        UI.closeModal();
+        loadClubs();
+        loadOverviewStats();
+      } catch (e) {
+        UI.toast(e.message || '创建失败', 'error');
+      }
+    }
+
+    async function showEditClubModal(clubId) {
+      const club = allClubsList.find(c => c.id === clubId);
+      if (!club) return;
+      let students = [];
+      try { students = await API.get('/students'); } catch (e) { students = []; }
+
+      UI.modal(`
+        <h3>✏️ 编辑社团</h3>
+        <div class="form-group">
+          <label>社团名称 *</label>
+          <input type="text" id="editClubName" value="${club.name}">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>分类 *</label>
+            <select id="editClubCategory">
+              ${['学术','体育','艺术','公益','科技','其他'].map(c => `<option value="${c}" ${c === club.category ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>招新状态</label>
+            <select id="editClubStatus">
+              <option value="open" ${club.recruit_status === 'open' ? 'selected' : ''}>招新中</option>
+              <option value="closed" ${club.recruit_status === 'closed' ? 'selected' : ''}>已关闭</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>社长</label>
+          <select id="editClubLeader">
+            <option value="">暂不指定</option>
+            ${students.map(s => `<option value="${s.id}" ${club.leader_id === s.id ? 'selected' : ''}>${s.name} (${s.student_no})</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>联系方式</label>
+          <input type="text" id="editClubContact" value="${club.contact || ''}">
+        </div>
+        <div class="form-group">
+          <label>社团简介</label>
+          <textarea id="editClubDesc" rows="4">${club.description || ''}</textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitEditClub(${clubId})">保存修改</button>
+        </div>
+      `, 560);
+    }
+
+    async function submitEditClub(clubId) {
+      const body = {
+        name: document.getElementById('editClubName').value.trim(),
+        category: document.getElementById('editClubCategory').value,
+        description: document.getElementById('editClubDesc').value.trim(),
+        leader_id: document.getElementById('editClubLeader').value || null,
+        contact: document.getElementById('editClubContact').value.trim(),
+        recruit_status: document.getElementById('editClubStatus').value
+      };
+      try {
+        await API.put(`/clubs/${clubId}`, body);
+        UI.toast('修改成功', 'success');
+        UI.closeModal();
+        loadClubs();
+      } catch (e) {
+        UI.toast(e.message || '修改失败', 'error');
+      }
+    }
+
+    async function toggleClubRecruit(clubId, currentStatus) {
+      const newStatus = currentStatus === 'open' ? 'closed' : 'open';
+      try {
+        await API.put(`/clubs/${clubId}`, { recruit_status: newStatus });
+        UI.toast(newStatus === 'open' ? '已开启招新' : '已关闭招新', 'success');
+        loadClubs();
+      } catch (e) {
+        UI.toast(e.message || '操作失败', 'error');
+      }
+    }
+
+    async function deleteClub(clubId) {
+      if (!confirm('确定删除该社团吗？此操作不可恢复！')) return;
+      try {
+        await API.del(`/clubs/${clubId}`);
+        UI.toast('删除成功', 'success');
+        loadClubs();
+        loadOverviewStats();
+      } catch (e) {
+        UI.toast(e.message || '删除失败', 'error');
+      }
+    }
+
+    async function viewClubDetail(clubId) {
+      try {
+        const club = await API.get(`/clubs/${clubId}`);
+        const pendingMembers = (club.members || []).filter(m => m.status === 'pending');
+
+        UI.modal(`
+          <h3>👥 社团详情 - ${club.name}</h3>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;font-size:13px">
+            <div><strong>分类：</strong>${club.category}</div>
+            <div><strong>社长：</strong>${club.leader_name || '-'}</div>
+            <div><strong>成员数：</strong>${club.member_count || 0}</div>
+            <div><strong>招新状态：</strong>${UI.badgeStatus(club.recruit_status)}</div>
+          </div>
+          ${club.description ? `<div style="margin-bottom:16px;padding:12px;background:#f9fafb;border-radius:6px"><strong>简介：</strong>${club.description}</div>` : ''}
+
+          <div class="sub-card-title">📋 成员审核 ${pendingMembers.length ? `<span class="low-score-badge">待审核 ${pendingMembers.length}</span>` : ''}</div>
+          <div class="member-list">
+            ${(club.members || []).length ? `
+              <table>
+                <thead>
+                  <tr>
+                    <th>姓名</th>
+                    <th>学号</th>
+                    <th>专业/年级</th>
+                    <th>角色</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${club.members.map(m => `
+                    <tr>
+                      <td>${m.name}</td>
+                      <td>${m.student_no}</td>
+                      <td>${m.major || '-'} / ${m.grade || '-'}</td>
+                      <td>${UI.badgeStatus(m.role)}</td>
+                      <td>${UI.badgeStatus(m.status)}</td>
+                      <td class="action-col">
+                        ${m.status === 'pending' ? `
+                          <button class="btn btn-sm btn-success" onclick="reviewMember(${clubId}, ${m.id}, 'approved')">✅ 通过</button>
+                          <button class="btn btn-sm btn-danger" onclick="reviewMember(${clubId}, ${m.id}, 'rejected')">❌ 拒绝</button>
+                        ` : '-'}
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            ` : '<div class="empty"><div class="empty-icon">📭</div>暂无成员</div>'}
+          </div>
+        `, 720);
+      } catch (e) {
+        UI.toast(e.message || '加载社团详情失败', 'error');
+      }
+    }
+
+    async function reviewMember(clubId, memberId, status) {
+      try {
+        await API.post(`/clubs/${clubId}/members/${memberId}/review`, { status });
+        UI.toast(status === 'approved' ? '已通过审核' : '已拒绝申请', 'success');
+        viewClubDetail(clubId);
+      } catch (e) {
+        UI.toast(e.message || '审核失败', 'error');
+      }
+    }
+
+    async function loadActivities() {
+      try {
+        const status = document.getElementById('actStatusFilter').value;
+        let url = '/activities';
+        if (status) url += `?status=${status}`;
+        const activities = await API.get(url);
+        allActivitiesList = activities;
+
+        const body = document.querySelector('#activitiesTable tbody');
+        body.innerHTML = activities.length ? activities.map(a => `
+          <tr>
+            <td>${a.id}</td>
+            <td style="max-width:240px"><a href="activity-detail.html?id=${a.id}" target="_blank" style="color:var(--primary);font-weight:500">${a.title}</a></td>
+            <td>${a.club_name || '-'}</td>
+            <td style="font-size:12px;white-space:nowrap">${UI.formatDateTime(a.start_time)}</td>
+            <td>${a.registered_count || 0}/${a.max_participants}</td>
+            <td>${UI.badgeStatus(a.status)}</td>
+            <td class="action-col">
+              <button class="btn btn-sm btn-secondary" onclick="showEditActivityModal(${a.id})">✏️ 编辑</button>
+              ${a.status !== 'cancelled' ? `<button class="btn btn-sm btn-danger" onclick="cancelActivity(${a.id})">🚫 取消</button>` : ''}
+              <button class="btn btn-sm btn-warning" onclick="generateCheckinToken(${a.id})">🔑 生成签到码</button>
+              <button class="btn btn-sm btn-success" onclick="viewCheckinList(${a.id})">📋 签到情况</button>
+            </td>
+          </tr>
+        `).join('') : `<tr><td colspan="7" class="empty"><div class="empty-icon">📭</div>暂无活动</td></tr>`;
+      } catch (e) {
+        UI.toast(e.message || '加载活动列表失败', 'error');
+      }
+    }
+
+    async function showEditActivityModal(actId) {
+      const a = allActivitiesList.find(x => x.id === actId);
+      if (!a) return;
+
+      UI.modal(`
+        <h3>✏️ 编辑活动</h3>
+        <div class="form-group">
+          <label>活动标题</label>
+          <input type="text" id="editActTitle" value="${a.title}">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>开始时间</label>
+            <input type="datetime-local" id="editActStart" value="${(a.start_time || '').replace(' ', 'T').slice(0, 16)}">
+          </div>
+          <div class="form-group">
+            <label>结束时间</label>
+            <input type="datetime-local" id="editActEnd" value="${(a.end_time || '').replace(' ', 'T').slice(0, 16)}">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>活动地点</label>
+            <input type="text" id="editActLocation" value="${a.location || ''}">
+          </div>
+          <div class="form-group">
+            <label>人数上限</label>
+            <input type="number" id="editActMax" value="${a.max_participants}">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>活动类型</label>
+            <input type="text" id="editActType" value="${a.activity_type || ''}">
+          </div>
+          <div class="form-group">
+            <label>积分奖励</label>
+            <input type="number" id="editActPoints" value="${a.points || 0}">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>状态</label>
+          <select id="editActStatus">
+            <option value="published" ${a.status === 'published' ? 'selected' : ''}>报名中</option>
+            <option value="ongoing" ${a.status === 'ongoing' ? 'selected' : ''}>进行中</option>
+            <option value="ended" ${a.status === 'ended' ? 'selected' : ''}>已结束</option>
+            <option value="cancelled" ${a.status === 'cancelled' ? 'selected' : ''}>已取消</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>活动详情</label>
+          <textarea id="editActDetails" rows="3">${a.details || ''}</textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitEditActivity(${actId})">保存</button>
+        </div>
+      `, 600);
+    }
+
+    async function submitEditActivity(actId) {
+      const body = {
+        title: document.getElementById('editActTitle').value.trim(),
+        location: document.getElementById('editActLocation').value.trim(),
+        start_time: document.getElementById('editActStart').value.replace('T', ' ') + ':00',
+        end_time: document.getElementById('editActEnd').value.replace('T', ' ') + ':00',
+        max_participants: parseInt(document.getElementById('editActMax').value) || 0,
+        activity_type: document.getElementById('editActType').value.trim(),
+        points: parseInt(document.getElementById('editActPoints').value) || 0,
+        status: document.getElementById('editActStatus').value,
+        details: document.getElementById('editActDetails').value.trim()
+      };
+      try {
+        await API.put(`/activities/${actId}`, body);
+        UI.toast('修改成功', 'success');
+        UI.closeModal();
+        loadActivities();
+      } catch (e) {
+        UI.toast(e.message || '修改失败', 'error');
+      }
+    }
+
+    async function cancelActivity(actId) {
+      if (!confirm('确定取消该活动吗？')) return;
+      try {
+        await API.del(`/activities/${actId}`);
+        UI.toast('活动已取消', 'success');
+        loadActivities();
+      } catch (e) {
+        UI.toast(e.message || '操作失败', 'error');
+      }
+    }
+
+    async function generateCheckinToken(actId) {
+      try {
+        const r = await API.post(`/activities/${actId}/generate-token`);
+        UI.modal(`
+          <h3>🔑 签到码已生成</h3>
+          <div class="qr-code-box">
+            <div style="margin-bottom:12px;color:var(--text-muted)">活动签到码（有效期内可用于签到）</div>
+            <div class="qr-token">${r.checkin_token}</div>
+            <button class="btn btn-primary" onclick="navigator.clipboard.writeText('${r.checkin_token}');UI.toast('已复制', 'success')">📋 复制签到码</button>
+          </div>
+        `, 440);
+      } catch (e) {
+        UI.toast(e.message || '生成失败', 'error');
+      }
+    }
+
+    async function viewCheckinList(actId) {
+      try {
+        const list = await API.get(`/checkins?activity_id=${actId}`);
+        const activity = allActivitiesList.find(a => a.id === actId);
+        UI.modal(`
+          <h3>📋 签到情况 - ${activity ? activity.title : '活动#' + actId}</h3>
+          <div style="margin-bottom:14px;color:var(--text-muted);font-size:13px">
+            共 ${list.length} 人签到
+          </div>
+          <div class="member-list">
+            ${list.length ? `
+              <table>
+                <thead>
+                  <tr>
+                    <th>姓名</th>
+                    <th>学号</th>
+                    <th>签到时间</th>
+                    <th>状态</th>
+                    <th>获得积分</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${list.map(c => `
+                    <tr>
+                      <td>${c.student_name}</td>
+                      <td>${c.student_no}</td>
+                      <td>${UI.formatDateTime(c.checkin_time)}</td>
+                      <td>${UI.badgeStatus(c.status)}</td>
+                      <td>${c.points_awarded || 0}</td>
+                      <td>
+                        ${c.status === 'normal' ? `<button class="btn btn-sm btn-warning" onclick="markLate(${c.id}, ${actId})">标记迟到</button>` : '-'}
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            ` : '<div class="empty"><div class="empty-icon">📭</div>暂无签到记录</div>'}
+          </div>
+        `, 640);
+      } catch (e) {
+        UI.toast(e.message || '加载签到数据失败', 'error');
+      }
+    }
+
+    async function markLate(checkinId, actId) {
+      try {
+        await API.put(`/checkins/${checkinId}/mark-late`);
+        UI.toast('已标记为迟到', 'success');
+        viewCheckinList(actId);
+      } catch (e) {
+        UI.toast(e.message || '操作失败', 'error');
+      }
+    }
+
+    async function showBatchCheckinModal() {
+      let activities = [];
+      try {
+        activities = await API.get('/activities');
+      } catch (e) { activities = []; }
+
+      UI.modal(`
+        <h3>📝 批量签到</h3>
+        <div class="form-group">
+          <label>选择活动</label>
+          <select id="batchActSelect" onchange="loadActivityRegistrations(this.value)">
+            <option value="">请选择活动</option>
+            ${activities.filter(a => a.status !== 'cancelled').map(a => `<option value="${a.id}">#${a.id} ${a.title}</option>`).join('')}
+          </select>
+        </div>
+        <div id="batchRegList"></div>
+      `, 640);
+    }
+
+    async function loadActivityRegistrations(actId) {
+      const container = document.getElementById('batchRegList');
+      if (!actId) { container.innerHTML = ''; return; }
+      try {
+        const regs = await API.get(`/registrations?activity_id=${actId}`);
+        const validRegs = (regs || []).filter(r => r.status === 'registered');
+        const checkins = await API.get(`/checkins?activity_id=${actId}`);
+        const checkedIds = new Set(checkins.map(c => c.student_id));
+
+        container.innerHTML = `
+          <div style="margin-bottom:12px">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+              <input type="checkbox" id="selectAllReg" onchange="toggleAllReg()">
+              <strong>全选（${validRegs.filter(r => !checkedIds.has(r.student_id)).length} 人可签到）</strong>
+            </label>
+          </div>
+          <div class="member-list">
+            ${validRegs.length ? `
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:40px">选择</th>
+                    <th>姓名</th>
+                    <th>学号</th>
+                    <th>专业/年级</th>
+                    <th>签到状态</th>
+                    <th style="width:80px">迟到</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${validRegs.map(r => {
+                    const checked = checkedIds.has(r.student_id);
+                    return `
+                      <tr>
+                        <td><input type="checkbox" class="reg-check" value="${r.student_id}" ${checked ? 'disabled' : ''}></td>
+                        <td>${r.student_name}</td>
+                        <td>${r.student_no}</td>
+                        <td>${r.major || '-'} / ${r.grade || '-'}</td>
+                        <td>${checked ? '<span style="color:var(--secondary)">✅ 已签到</span>' : '<span style="color:var(--text-muted)">待签到</span>'}</td>
+                        <td><input type="checkbox" class="late-check" value="${r.student_id}" ${checked ? 'disabled' : ''}></td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+              <div style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end">
+                <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+                <button class="btn btn-primary" onclick="submitBatchCheckin(${actId})">✅ 执行签到</button>
+              </div>
+            ` : '<div class="empty"><div class="empty-icon">📭</div>暂无报名记录</div>'}
+          </div>
+        `;
+      } catch (e) {
+        container.innerHTML = `<div style="color:var(--danger)">加载失败：${e.message}</div>`;
+      }
+    }
+
+    function toggleAllReg() {
+      const all = document.getElementById('selectAllReg').checked;
+      document.querySelectorAll('.reg-check:not(:disabled)').forEach(cb => {
+        cb.checked = all;
+      });
+    }
+
+    async function submitBatchCheckin(actId) {
+      const ids = [...document.querySelectorAll('.reg-check:checked:not(:disabled)')].map(cb => parseInt(cb.value));
+      const lateIds = [...document.querySelectorAll('.late-check:checked:not(:disabled)')].map(cb => parseInt(cb.value));
+      if (!ids.length) return UI.toast('请选择要签到的学生', 'warning');
+      try {
+        const r = await API.post('/checkins/manual', { activity_id: actId, student_ids: ids, late_ids: lateIds });
+        UI.toast(r.message, 'success');
+        UI.closeModal();
+      } catch (e) {
+        UI.toast(e.message || '签到失败', 'error');
+      }
+    }
+
+    async function loadLowScoreActivities() {
+      try {
+        const list = await API.get('/reviews/low-score-activities');
+        const body = document.querySelector('#lowScoreTable tbody');
+        body.innerHTML = list.length ? list.map(a => `
+          <tr>
+            <td>${a.id}</td>
+            <td><a href="activity-detail.html?id=${a.id}" target="_blank" style="color:var(--primary);font-weight:500">${a.title}</a></td>
+            <td>${a.club_name}</td>
+            <td><strong style="color:#ef4444">${(a.avg_rating || 0).toFixed(2)}</strong></td>
+            <td>${a.review_count}</td>
+            <td>${a.has_report ? '<span style="color:var(--secondary)">✅ 已提交</span>' : '<span class="low-score-badge">待复盘</span>'}</td>
+            <td class="action-col">
+              <button class="btn btn-sm btn-secondary" onclick="showRetrospective(${a.id})">${a.has_report ? '📄 查看复盘' : '✍️ 提交复盘'}</button>
+            </td>
+          </tr>
+        `).join('') : `<tr><td colspan="7" class="empty"><div class="empty-icon">🎉</div>暂无低分活动，太棒了！</td></tr>`;
+      } catch (e) {
+        UI.toast(e.message || '加载低分活动失败', 'error');
+      }
+    }
+
+    async function showRetrospective(actId) {
+      let report = null;
+      try {
+        report = await API.get(`/reviews/retrospective/${actId}`);
+      } catch (e) { report = null; }
+
+      const activity = allActivitiesList.find(a => a.id === actId) || { id: actId, title: '活动#' + actId };
+
+      UI.modal(`
+        <h3>✍️ 复盘报告 - ${activity.title}</h3>
+        ${report ? `
+          <div style="margin-bottom:12px;padding:10px;background:#ecfdf5;border-radius:6px;color:#065f46;font-size:13px">
+            ✅ 复盘报告由 <strong>${report.author_name || '管理员'}</strong> 于 ${UI.formatDateTime(report.created_at)} 提交
+          </div>
+        ` : ''}
+        <div class="form-group">
+          <label>复盘内容</label>
+          <textarea id="retroContent" rows="8" placeholder="请输入复盘内容：问题分析、改进建议、经验总结等...">${report ? report.content : ''}</textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">关闭</button>
+          <button class="btn btn-primary" onclick="submitRetrospective(${actId})">💾 提交报告</button>
+        </div>
+      `, 600);
+    }
+
+    async function submitRetrospective(actId) {
+      const content = document.getElementById('retroContent').value.trim();
+      if (!content) return UI.toast('请输入复盘内容', 'error');
+      const authorId = App.currentUser ? App.currentUser.id : 1;
+      try {
+        await API.post('/reviews/retrospective', { activity_id: actId, author_id: authorId, content });
+        UI.toast('复盘报告提交成功', 'success');
+        UI.closeModal();
+        loadLowScoreActivities();
+      } catch (e) {
+        UI.toast(e.message || '提交失败', 'error');
+      }
+    }
+
+    async function loadStudents() {
+      try {
+        const keyword = document.getElementById('studentKeyword').value.trim();
+        const major = document.getElementById('studentMajor').value.trim();
+        const grade = document.getElementById('studentGrade').value.trim();
+        let url = '/students';
+        const params = [];
+        if (keyword) params.push(`keyword=${encodeURIComponent(keyword)}`);
+        if (major) params.push(`major=${encodeURIComponent(major)}`);
+        if (grade) params.push(`grade=${encodeURIComponent(grade)}`);
+        if (params.length) url += '?' + params.join('&');
+        const students = await API.get(url);
+
+        const body = document.querySelector('#studentsTable tbody');
+        body.innerHTML = students.length ? students.map(s => `
+          <tr>
+            <td>${s.id}</td>
+            <td>${s.student_no}</td>
+            <td><a href="profile.html?id=${s.id}" target="_blank" style="color:var(--primary);font-weight:500">${s.name}</a></td>
+            <td>${s.gender || '-'}</td>
+            <td>${s.major || '-'}</td>
+            <td>${s.grade || '-'}</td>
+            <td><strong style="color:#f59e0b">${s.total_points || 0}</strong></td>
+            <td>${s.reg_count || 0} / ${s.checkin_count || 0}</td>
+            <td class="action-col">
+              <button class="btn btn-sm btn-secondary" onclick="viewStudentActivities(${s.id}, '${s.name}')">📅 参与记录</button>
+            </td>
+          </tr>
+        `).join('') : `<tr><td colspan="9" class="empty"><div class="empty-icon">📭</div>暂无学生数据</td></tr>`;
+      } catch (e) {
+        UI.toast(e.message || '加载学生列表失败', 'error');
+      }
+    }
+
+    function showAddStudentModal() {
+      UI.modal(`
+        <h3>➕ 新增学生</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label>学号 *</label>
+            <input type="text" id="newStuNo" placeholder="如：2024000001">
+          </div>
+          <div class="form-group">
+            <label>姓名 *</label>
+            <input type="text" id="newStuName" placeholder="请输入姓名">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>性别</label>
+            <select id="newStuGender">
+              <option value="">保密</option>
+              <option value="男">男</option>
+              <option value="女">女</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>年级</label>
+            <input type="text" id="newStuGrade" placeholder="如：2024级">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>专业</label>
+          <input type="text" id="newStuMajor" placeholder="如：计算机科学与技术">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>手机号</label>
+            <input type="text" id="newStuPhone" placeholder="可选">
+          </div>
+          <div class="form-group">
+            <label>邮箱</label>
+            <input type="text" id="newStuEmail" placeholder="可选">
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitAddStudent()">创建学生</button>
+        </div>
+      `, 560);
+    }
+
+    async function submitAddStudent() {
+      const body = {
+        student_no: document.getElementById('newStuNo').value.trim(),
+        name: document.getElementById('newStuName').value.trim(),
+        gender: document.getElementById('newStuGender').value,
+        grade: document.getElementById('newStuGrade').value.trim(),
+        major: document.getElementById('newStuMajor').value.trim(),
+        phone: document.getElementById('newStuPhone').value.trim(),
+        email: document.getElementById('newStuEmail').value.trim()
+      };
+      if (!body.student_no) return UI.toast('请输入学号', 'error');
+      if (!body.name) return UI.toast('请输入姓名', 'error');
+      try {
+        await API.post('/students', body);
+        UI.toast('创建成功', 'success');
+        UI.closeModal();
+        loadStudents();
+        loadOverviewStats();
+      } catch (e) {
+        UI.toast(e.message || '创建失败', 'error');
+      }
+    }
+
+    async function viewStudentActivities(stuId, stuName) {
+      try {
+        const data = await API.get(`/students/${stuId}`);
+        UI.modal(`
+          <h3>📅 ${stuName} 的活动参与记录</h3>
+          <div class="member-list">
+            ${(data.activities || []).length ? `
+              <table>
+                <thead>
+                  <tr>
+                    <th>活动名称</th>
+                    <th>所属社团</th>
+                    <th>时间</th>
+                    <th>地点</th>
+                    <th>报名状态</th>
+                    <th>签到状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${data.activities.map(a => `
+                    <tr>
+                      <td style="max-width:200px">${a.title}</td>
+                      <td>${a.club_name || '-'}</td>
+                      <td style="font-size:12px;white-space:nowrap">${UI.formatDateTime(a.start_time)}</td>
+                      <td>${a.location || '-'}</td>
+                      <td>${UI.badgeStatus(a.status, 'reg')}</td>
+                      <td>${a.checkin_status ? UI.badgeStatus(a.checkin_status) : '<span style="color:var(--text-muted)">未签到</span>'}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            ` : '<div class="empty"><div class="empty-icon">📭</div>暂无参与记录</div>'}
+          </div>
+        `, 720);
+      } catch (e) {
+        UI.toast(e.message || '加载失败', 'error');
+      }
+    }
+  </script>
+</body>
+</html>
