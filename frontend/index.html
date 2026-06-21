@@ -27,9 +27,11 @@
         <input type="text" id="keywordInput" placeholder="搜索活动/社团名称、关键字..." style="flex:1;min-width:240px">
         <select id="statusFilter">
           <option value="">全部状态</option>
-          <option value="published">报名中</option>
+          <option value="registration_open">报名中</option>
+          <option value="registration_closed">报名已截止</option>
           <option value="ongoing">进行中</option>
           <option value="ended">已结束</option>
+          <option value="cancelled">已取消</option>
         </select>
         <select id="categoryFilter">
           <option value="">全部分类</option>
@@ -92,9 +94,7 @@
 
     async function loadActivities() {
       try {
-        const list = await API.get('/activities?status=published');
-        const list2 = await API.get('/activities?status=ongoing');
-        allActivities = [...list, ...list2];
+        allActivities = await API.get('/activities');
         renderActivities(allActivities);
       } catch (e) {
         UI.toast('加载活动失败', 'error');
@@ -126,7 +126,7 @@
           <div class="activity-card" onclick="location.href='activity-detail.html?id=${a.id}'">
             <div class="activity-poster" style="${posterStyle}">
               <span class="activity-tag">${a.club_name || '校园活动'}</span>
-              <span class="activity-status">${UI.badgeStatus(a.status)}</span>
+              <span class="activity-status">${UI.activityBadge(a)}</span>
             </div>
             <div class="activity-body">
               <div class="activity-title">${a.title}</div>
@@ -183,7 +183,8 @@
       const category = document.getElementById('categoryFilter').value;
 
       let filtered = allActivities.filter(a => {
-        if (status && a.status !== status) return false;
+        const ds = UI.computeActivityDisplayStatus(a);
+        if (status && ds.status !== status) return false;
         if (category && a.club_category !== category) return false;
         if (kw) {
           const hay = `${a.title} ${a.details} ${a.club_name || ''}`.toLowerCase();

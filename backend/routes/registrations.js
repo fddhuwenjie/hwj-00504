@@ -7,10 +7,14 @@ function addNotification(db, student_id, title, content) {
 
 router.get('/', (req, res) => {
   const { activity_id, student_id, status } = req.query;
-  let sql = `SELECT r.*, s.name as student_name, s.student_no, a.title as activity_title, a.start_time
+  let sql = `SELECT r.*, s.name as student_name, s.student_no, s.major, s.grade,
+    a.title as activity_title, a.start_time, a.end_time, a.registration_deadline, a.status as activity_status,
+    ch.status as checkin_status, ch.checkin_time, ch.points_awarded
     FROM registrations r
     LEFT JOIN students s ON r.student_id = s.id
-    LEFT JOIN activities a ON r.activity_id = a.id WHERE 1=1`;
+    LEFT JOIN activities a ON r.activity_id = a.id
+    LEFT JOIN checkins ch ON ch.activity_id = r.activity_id AND ch.student_id = r.student_id
+    WHERE 1=1`;
   const params = [];
   if (activity_id) { sql += ' AND r.activity_id = ?'; params.push(activity_id); }
   if (student_id) { sql += ' AND r.student_id = ?'; params.push(student_id); }
@@ -50,11 +54,15 @@ router.post('/', (req, res) => {
     waitlist_order = waitlistCount + 1;
   }
 
+  const now = new Date();
+  const nowStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+    + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+
   try {
     req.db.prepare(`INSERT INTO registrations
-      (activity_id, student_id, phone, remark, status, waitlist_order)
-      VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(activity_id, student_id, phone || student.stu_phone || '', remark || '', status, waitlist_order);
+      (activity_id, student_id, phone, remark, status, waitlist_order, registered_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(activity_id, student_id, phone || student.stu_phone || '', remark || '', status, waitlist_order, nowStr);
   } catch (e) {
     return res.status(400).json({ error: '已经报名过该活动' });
   }
@@ -66,7 +74,7 @@ router.post('/', (req, res) => {
   addNotification(req.db, student_id, status === 'waitlist' ? '候补报名成功' : '活动报名成功',
     `活动：${activity.title}\n${msg}`);
 
-  res.json({ status, waitlist_order, message: msg });
+  res.json({ status, waitlist_order, message: msg, registered_at: nowStr });
 });
 
 router.post('/:id/cancel', (req, res) => {
@@ -74,8 +82,12 @@ router.post('/:id/cancel', (req, res) => {
   if (!reg) return res.status(404).json({ error: '报名记录不存在' });
   if (reg.status === 'cancelled') return res.status(400).json({ error: '已取消' });
 
-  req.db.prepare(`UPDATE registrations SET status = 'cancelled', cancelled_at = datetime('now','localtime'),
-    waitlist_order = NULL WHERE id = ?`).run(req.params.id);
+  const now = new Date();
+  const nowStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+    + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+
+  req.db.prepare(`UPDATE registrations SET status = 'cancelled', cancelled_at = ?,
+    waitlist_order = NULL WHERE id = ?`).run(nowStr, req.params.id);
 
   const activity = req.db.prepare('SELECT * FROM activities WHERE id = ?').get(reg.activity_id);
   addNotification(req.db, reg.student_id, '报名已取消', `活动：${activity.title}`);
@@ -84,8 +96,9 @@ router.post('/:id/cancel', (req, res) => {
     const nextWaitlist = req.db.prepare(`SELECT * FROM registrations
       WHERE activity_id = ? AND status = 'waitlist' ORDER BY waitlist_order ASC LIMIT 1`).get(reg.activity_id);
     if (nextWaitlist) {
-      req.db.prepare(`UPDATE registrations SET status = 'registered', waitlist_order = NULL WHERE id = ?`)
-        .run(nextWaitlist.id);
+      const promotedNowStr = nowStr;
+      req.db.prepare(`UPDATE registrations SET status = 'registered', waitlist_order = NULL, registered_at = ? WHERE id = ?`)
+        .run(promotedNowStr, nextWaitlist.id);
       req.db.prepare(`UPDATE registrations SET waitlist_order = waitlist_order - 1
         WHERE activity_id = ? AND status = 'waitlist' AND waitlist_order > ?`)
         .run(reg.activity_id, nextWaitlist.waitlist_order);

@@ -245,29 +245,58 @@ const UI = {
     if (mask) mask.classList.remove('show');
   },
 
+  computeActivityDisplayStatus(activity) {
+    if (!activity) return { status: 'published', text: '报名中' };
+    if (activity.display_status) {
+      const textMap = {
+        'registration_open': '报名中',
+        'registration_closed': '报名已截止',
+        'ongoing': '进行中',
+        'ended': '已结束',
+        'cancelled': '已取消'
+      };
+      return { status: activity.display_status, text: activity.display_status_text || textMap[activity.display_status] || activity.display_status };
+    }
+    if (activity.status === 'cancelled') return { status: 'cancelled', text: '已取消' };
+    const now = new Date();
+    const deadline = new Date(activity.registration_deadline);
+    const startTime = new Date(activity.start_time);
+    const endTime = new Date(activity.end_time);
+    if (now > endTime) return { status: 'ended', text: '已结束' };
+    if (now >= startTime) return { status: 'ongoing', text: '进行中' };
+    if (now > deadline) return { status: 'registration_closed', text: '报名已截止' };
+    return { status: 'registration_open', text: '报名中' };
+  },
+
   badgeStatus(status, type) {
     const map = {
       open: { cls: 'badge-open', txt: '招新中' },
       closed: { cls: 'badge-closed', txt: '已关闭' },
-      published: { cls: 'badge-published', txt: '报名中' },
+      published: { cls: 'badge-registration_open', txt: '报名中' },
+      registration_open: { cls: 'badge-registration_open', txt: '报名中' },
+      registration_closed: { cls: 'badge-registration_closed', txt: '报名已截止' },
       ongoing: { cls: 'badge-ongoing', txt: '进行中' },
       ended: { cls: 'badge-ended', txt: '已结束' },
       cancelled: { cls: 'badge-cancelled', txt: '已取消' },
+      normal: { cls: 'badge-normal', txt: '正常' },
+      late: { cls: 'badge-late', txt: '迟到' },
+      absent: { cls: 'badge-absent', txt: '缺席' },
       registered: { cls: 'badge-registered', txt: '已报名' },
       waitlist: { cls: 'badge-waitlist', txt: '候补中' },
       'cancelled-reg': { cls: 'badge-cancelled-reg', txt: '已取消' },
-      normal: { cls: 'badge-normal', txt: '正常' },
-      late: { cls: 'badge-late', txt: '迟到' },
-      member: { cls: 'badge-member', txt: '成员' },
-      leader: { cls: 'badge-leader', txt: '社长' },
-      pending: { cls: 'badge-pending', txt: '待审核' },
-      approved: { cls: 'badge-approved', txt: '已通过' },
+      pending: { cls: 'badge-waitlist', txt: '待审核' },
+      approved: { cls: 'badge-registered', txt: '已通过' },
       rejected: { cls: 'badge-rejected', txt: '已拒绝' },
     };
     let lookKey = status;
     if (type === 'reg' && status === 'cancelled') lookKey = 'cancelled-reg';
     const m = map[lookKey] || { cls: 'badge-ended', txt: status };
     return `<span class="badge ${m.cls}">${m.txt}</span>`;
+  },
+
+  activityBadge(activity) {
+    const ds = this.computeActivityDisplayStatus(activity);
+    return this.badgeStatus(ds.status);
   },
 
   ratingStars(score) {

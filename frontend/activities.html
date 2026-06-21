@@ -23,9 +23,11 @@
         <input type="text" id="keywordInput" placeholder="搜索活动标题、详情..." style="flex:1;min-width:240px" oninput="applyFilters()">
         <select id="statusFilter" onchange="applyFilters()">
           <option value="">全部状态</option>
-          <option value="published">报名中</option>
+          <option value="registration_open">报名中</option>
+          <option value="registration_closed">报名已截止</option>
           <option value="ongoing">进行中</option>
           <option value="ended">已结束</option>
+          <option value="cancelled">已取消</option>
         </select>
         <select id="typeFilter" onchange="applyFilters()">
           <option value="">全部类型</option>
@@ -77,7 +79,8 @@
       const type = document.getElementById('typeFilter').value;
 
       const filtered = allActivities.filter(a => {
-        if (status && a.status !== status) return false;
+        const ds = UI.computeActivityDisplayStatus(a);
+        if (status && ds.status !== status) return false;
         if (type && a.activity_type !== type) return false;
         if (kw) {
           const hay = `${a.title} ${a.details || ''} ${a.club_name || ''}`.toLowerCase();
@@ -119,7 +122,7 @@
           <div class="activity-card" onclick="location.href='activity-detail.html?id=${a.id}'">
             <div class="activity-poster" style="${posterStyle}">
               <span class="activity-tag">${a.activity_type || '活动'}</span>
-              <span class="activity-status">${UI.badgeStatus(a.status)}</span>
+              <span class="activity-status">${UI.activityBadge(a)}</span>
             </div>
             <div class="activity-body">
               <div class="activity-title">${a.title}</div>

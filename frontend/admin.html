@@ -246,7 +246,8 @@
             <div class="search-bar" style="margin-bottom:0">
               <select id="actStatusFilter">
                 <option value="">全部状态</option>
-                <option value="published">报名中</option>
+                <option value="registration_open">报名中</option>
+                <option value="registration_closed">报名已截止</option>
                 <option value="ongoing">进行中</option>
                 <option value="ended">已结束</option>
                 <option value="cancelled">已取消</option>
@@ -820,22 +821,25 @@
         allActivitiesList = activities;
 
         const body = document.querySelector('#activitiesTable tbody');
-        body.innerHTML = activities.length ? activities.map(a => `
+        body.innerHTML = activities.length ? activities.map(a => {
+          const ds = UI.computeActivityDisplayStatus(a);
+          return `
           <tr>
             <td>${a.id}</td>
             <td style="max-width:240px"><a href="activity-detail.html?id=${a.id}" target="_blank" style="color:var(--primary);font-weight:500">${a.title}</a></td>
             <td>${a.club_name || '-'}</td>
             <td style="font-size:12px;white-space:nowrap">${UI.formatDateTime(a.start_time)}</td>
             <td>${a.registered_count || 0}/${a.max_participants}</td>
-            <td>${UI.badgeStatus(a.status)}</td>
+            <td>${UI.activityBadge(a)}</td>
             <td class="action-col">
               <button class="btn btn-sm btn-secondary" onclick="showEditActivityModal(${a.id})">✏️ 编辑</button>
-              ${a.status !== 'cancelled' ? `<button class="btn btn-sm btn-danger" onclick="cancelActivity(${a.id})">🚫 取消</button>` : ''}
+              ${ds.status !== 'cancelled' ? `<button class="btn btn-sm btn-danger" onclick="cancelActivity(${a.id})">🚫 取消</button>` : ''}
               <button class="btn btn-sm btn-warning" onclick="generateCheckinToken(${a.id})">🔑 生成签到码</button>
               <button class="btn btn-sm btn-success" onclick="viewCheckinList(${a.id})">📋 签到情况</button>
             </td>
           </tr>
-        `).join('') : `<tr><td colspan="7" class="empty"><div class="empty-icon">📭</div>暂无活动</td></tr>`;
+        `;
+        }).join('') : `<tr><td colspan="7" class="empty"><div class="empty-icon">📭</div>暂无活动</td></tr>`;
       } catch (e) {
         UI.toast(e.message || '加载活动列表失败', 'error');
       }
@@ -1011,17 +1015,29 @@
         activities = await API.get('/activities');
       } catch (e) { activities = []; }
 
+      const now = new Date();
+      const defaultTime = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+        + 'T' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+
       UI.modal(`
         <h3>📝 批量签到</h3>
         <div class="form-group">
           <label>选择活动</label>
           <select id="batchActSelect" onchange="loadActivityRegistrations(this.value)">
             <option value="">请选择活动</option>
-            ${activities.filter(a => a.status !== 'cancelled').map(a => `<option value="${a.id}">#${a.id} ${a.title}</option>`).join('')}
+            ${activities.map(a => {
+              const ds = UI.computeActivityDisplayStatus(a);
+              return ds.status !== 'cancelled' ? `<option value="${a.id}">#${a.id} ${a.title}</option>` : '';
+            }).join('')}
           </select>
         </div>
+        <div class="form-group">
+          <label>签到时间（留空则使用当前时间）</label>
+          <input type="datetime-local" id="batchCheckinTime" value="${defaultTime}">
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px">用于补录历史签到记录</div>
+        </div>
         <div id="batchRegList"></div>
-      `, 640);
+      `, 680);
     }
 
     async function loadActivityRegistrations(actId) {
@@ -1049,6 +1065,7 @@
                     <th>姓名</th>
                     <th>学号</th>
                     <th>专业/年级</th>
+                    <th>报名时间</th>
                     <th>签到状态</th>
                     <th style="width:80px">迟到</th>
                   </tr>
@@ -1056,13 +1073,15 @@
                 <tbody>
                   ${validRegs.map(r => {
                     const checked = checkedIds.has(r.student_id);
+                    const checkin = checkins.find(c => c.student_id === r.student_id);
                     return `
                       <tr>
                         <td><input type="checkbox" class="reg-check" value="${r.student_id}" ${checked ? 'disabled' : ''}></td>
                         <td>${r.student_name}</td>
                         <td>${r.student_no}</td>
                         <td>${r.major || '-'} / ${r.grade || '-'}</td>
-                        <td>${checked ? '<span style="color:var(--secondary)">✅ 已签到</span>' : '<span style="color:var(--text-muted)">待签到</span>'}</td>
+                        <td style="font-size:12px">${UI.formatDateTime(r.registered_at)}</td>
+                        <td>${checked ? `<span style="color:var(--secondary)">✅ 已签到</span>${checkin?.checkin_time ? `<div style="font-size:11px;color:var(--text-muted)">${UI.formatDateTime(checkin.checkin_time)}</div>` : ''}` : '<span style="color:var(--text-muted)">待签到</span>'}</td>
                         <td><input type="checkbox" class="late-check" value="${r.student_id}" ${checked ? 'disabled' : ''}></td>
                       </tr>
                     `;
@@ -1091,11 +1110,17 @@
     async function submitBatchCheckin(actId) {
       const ids = [...document.querySelectorAll('.reg-check:checked:not(:disabled)')].map(cb => parseInt(cb.value));
       const lateIds = [...document.querySelectorAll('.late-check:checked:not(:disabled)')].map(cb => parseInt(cb.value));
+      const timeInput = document.getElementById('batchCheckinTime')?.value;
+      let checkin_time = null;
+      if (timeInput) {
+        checkin_time = timeInput.replace('T', ' ') + ':00';
+      }
       if (!ids.length) return UI.toast('请选择要签到的学生', 'warning');
       try {
-        const r = await API.post('/checkins/manual', { activity_id: actId, student_ids: ids, late_ids: lateIds });
+        const r = await API.post('/checkins/manual', { activity_id: actId, student_ids: ids, late_ids: lateIds, checkin_time });
         UI.toast(r.message, 'success');
         UI.closeModal();
+        loadActivities();
       } catch (e) {
         UI.toast(e.message || '签到失败', 'error');
       }

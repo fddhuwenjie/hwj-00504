@@ -6,6 +6,51 @@ function generateToken() {
   return Math.random().toString(36).substring(2, 10).toUpperCase();
 }
 
+function computeActivityStatus(activity) {
+  if (!activity) return activity;
+  if (activity.status === 'cancelled') {
+    return { ...activity, display_status: 'cancelled', display_status_text: '已取消' };
+  }
+  const now = new Date();
+  const deadline = new Date(activity.registration_deadline);
+  const startTime = new Date(activity.start_time);
+  const endTime = new Date(activity.end_time);
+
+  let displayStatus, displayStatusText;
+  if (now > endTime) {
+    displayStatus = 'ended';
+    displayStatusText = '已结束';
+  } else if (now >= startTime) {
+    displayStatus = 'ongoing';
+    displayStatusText = '进行中';
+  } else if (now > deadline) {
+    displayStatus = 'registration_closed';
+    displayStatusText = '报名已截止';
+  } else {
+    displayStatus = 'registration_open';
+    displayStatusText = '报名中';
+  }
+  return { ...activity, display_status: displayStatus, display_status_text: displayStatusText };
+}
+
+function computeActivitiesStatusList(activities) {
+  return activities.map(a => computeActivityStatus(a));
+}
+
+function filterByDisplayStatus(activities, status) {
+  if (!status) return activities;
+  const statusMap = {
+    'published': ['registration_open'],
+    'registration_open': ['registration_open'],
+    'registration_closed': ['registration_closed'],
+    'ongoing': ['ongoing'],
+    'ended': ['ended'],
+    'cancelled': ['cancelled']
+  };
+  const targetStatuses = statusMap[status] || [status];
+  return activities.filter(a => targetStatuses.includes(a.display_status));
+}
+
 router.get('/', (req, res) => {
   const { club_id, status, activity_type, keyword } = req.query;
   let sql = `SELECT a.*, c.name as club_name, c.category as club_category, v.capacity as venue_capacity,
@@ -14,16 +59,17 @@ router.get('/', (req, res) => {
     FROM activities a LEFT JOIN clubs c ON a.club_id = c.id LEFT JOIN venues v ON a.venue_id = v.id WHERE 1=1`;
   const params = [];
   if (club_id) { sql += ' AND a.club_id = ?'; params.push(club_id); }
-  if (status) { sql += ' AND a.status = ?'; params.push(status); }
   if (activity_type) { sql += ' AND a.activity_type = ?'; params.push(activity_type); }
   if (keyword) { sql += ' AND (a.title LIKE ? OR a.details LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`); }
   sql += ' ORDER BY a.start_time DESC';
-  const activities = req.db.prepare(sql).all(...params);
+  let activities = req.db.prepare(sql).all(...params);
+  activities = computeActivitiesStatusList(activities);
+  activities = filterByDisplayStatus(activities, status);
   res.json(activities);
 });
 
 router.get('/:id', (req, res) => {
-  const activity = req.db.prepare(`
+  let activity = req.db.prepare(`
     SELECT a.*, c.name as club_name, c.category as club_category, s.name as leader_name,
       v.capacity as venue_capacity,
       (SELECT COUNT(*) FROM registrations WHERE activity_id = a.id AND status = 'registered') as registered_count,
@@ -35,6 +81,7 @@ router.get('/:id', (req, res) => {
     WHERE a.id = ?
   `).get(req.params.id);
   if (!activity) return res.status(404).json({ error: '活动不存在' });
+  activity = computeActivityStatus(activity);
   res.json(activity);
 });
 

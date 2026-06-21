@@ -98,6 +98,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 .badge-open { background: #d1fae5; color: #065f46; }
 .badge-closed { background: #fee2e2; color: #991b1b; }
 .badge-published { background: #dbeafe; color: #1e40af; }
+.badge-registration_open { background: #dbeafe; color: #1e40af; }
+.badge-registration_closed { background: #e5e7eb; color: #374151; }
 .badge-ongoing { background: #fef3c7; color: #92400e; }
 .badge-ended { background: #e5e7eb; color: #374151; }
 .badge-cancelled { background: #fee2e2; color: #991b1b; }

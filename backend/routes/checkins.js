@@ -55,9 +55,12 @@ router.post('/verify-token', (req, res) => {
     return res.status(400).json({ error: '签到尚未开始，请在活动开始前30分钟内签到' });
   }
 
+  const checkinTimeStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+    + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+
   try {
-    req.db.prepare(`INSERT INTO checkins (activity_id, student_id, status, points_awarded)
-      VALUES (?, ?, ?, ?)`).run(activity.id, student_id, status, activity.points);
+    req.db.prepare(`INSERT INTO checkins (activity_id, student_id, status, checkin_time, points_awarded)
+      VALUES (?, ?, ?, ?, ?)`).run(activity.id, student_id, status, checkinTimeStr, activity.points);
     if (activity.points > 0) {
       req.db.prepare('UPDATE students SET total_points = total_points + ? WHERE id = ?').run(activity.points, student_id);
       req.db.prepare(`INSERT INTO point_records (student_id, activity_id, points, reason)
@@ -65,24 +68,33 @@ router.post('/verify-token', (req, res) => {
           `参加活动「${activity.title}」${status === 'late' ? '（迟到）' : ''}`);
     }
     addNotification(req.db, student_id, '签到完成，积分已发放',
-      `活动：${activity.title}\n状态：${status === 'late' ? '迟到' : '正常'}\n获得积分：${activity.points}`);
+      `活动：${activity.title}\n状态：${status === 'late' ? '迟到' : '正常'}\n签到时间：${checkinTimeStr}\n获得积分：${activity.points}`);
   } catch (e) {
     return res.status(400).json({ error: '已完成签到' });
   }
 
-  res.json({ status, message: msg, points_awarded: activity.points });
+  res.json({ status, message: msg, points_awarded: activity.points, checkin_time: checkinTimeStr });
 });
 
 router.post('/manual', (req, res) => {
-  const { activity_id, student_ids, late_ids = [] } = req.body;
+  const { activity_id, student_ids, late_ids = [], checkin_time } = req.body;
   if (!activity_id || !student_ids || !student_ids.length) {
     return res.status(400).json({ error: '参数缺失' });
   }
   const activity = req.db.prepare('SELECT * FROM activities WHERE id = ?').get(activity_id);
   if (!activity) return res.status(404).json({ error: '活动不存在' });
 
+  let now = new Date();
+  let checkinTimeStr;
+  if (checkin_time) {
+    checkinTimeStr = checkin_time;
+  } else {
+    checkinTimeStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+      + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+  }
+
   let success = 0, skipped = 0;
-  const insertStmt = req.db.prepare(`INSERT INTO checkins (activity_id, student_id, status, points_awarded) VALUES (?, ?, ?, ?)`);
+  const insertStmt = req.db.prepare(`INSERT INTO checkins (activity_id, student_id, status, checkin_time, points_awarded) VALUES (?, ?, ?, ?, ?)`);
   const updatePoints = req.db.prepare('UPDATE students SET total_points = total_points + ? WHERE id = ?');
   const addRecord = req.db.prepare(`INSERT INTO point_records (student_id, activity_id, points, reason) VALUES (?, ?, ?, ?)`);
 
@@ -94,7 +106,7 @@ router.post('/manual', (req, res) => {
     const existing = req.db.prepare('SELECT * FROM checkins WHERE activity_id = ? AND student_id = ?').get(activity_id, sid);
     if (existing) { skipped++; return; }
     const isLate = late_ids.includes(sid);
-    insertStmt.run(activity_id, sid, isLate ? 'late' : 'normal', activity.points);
+    insertStmt.run(activity_id, sid, isLate ? 'late' : 'normal', checkinTimeStr, activity.points);
     if (activity.points > 0) {
       updatePoints.run(activity.points, sid);
       addRecord.run(sid, activity_id, activity.points, `参加活动「${activity.title}」${isLate ? '（迟到）' : ''}`);
@@ -102,7 +114,7 @@ router.post('/manual', (req, res) => {
     success++;
   });
 
-  res.json({ success, skipped, message: `成功签到${success}人，跳过${skipped}人` });
+  res.json({ success, skipped, message: `成功签到${success}人，跳过${skipped}人`, checkin_time: checkinTimeStr });
 });
 
 router.put('/:id/mark-late', (req, res) => {

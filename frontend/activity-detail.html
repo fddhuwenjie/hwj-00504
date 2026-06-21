@@ -87,22 +87,27 @@
 
       const showAdminTools = App.userRole === 'admin' || (App.currentUser && a.leader_name && App.currentUser.name === a.leader_name);
 
+      const ds = UI.computeActivityDisplayStatus(a);
+      const canRegister = ds.status === 'registration_open';
+      const isOngoing = ds.status === 'ongoing';
+      const isEnded = ds.status === 'ended';
+
       let actionBtns = '';
       if (App.currentUser && App.userRole === 'student') {
-        if (a.status === 'published' || a.status === 'ongoing') {
+        if (canRegister || isOngoing) {
           if (myRegistration && myRegistration.status !== 'cancelled') {
             actionBtns = `<button class="btn btn-danger" onclick="cancelRegistration()">❌ 取消报名</button>`;
-          } else {
+          } else if (canRegister) {
             actionBtns = `<button class="btn btn-success" onclick="showRegisterModal()">📝 立即报名</button>`;
           }
         }
-        if (a.status === 'ended' && myCheckin && !currentReviews.find(r => r.student_id === App.currentUser.id)) {
+        if (isEnded && myCheckin && !currentReviews.find(r => r.student_id === App.currentUser.id)) {
           actionBtns += `<button class="btn btn-warning" style="margin-left:8px" onclick="showReviewModal()">⭐ 评价活动</button>`;
         }
       }
 
       if (showAdminTools) {
-        if (a.status !== 'ended') {
+        if (!isEnded && ds.status !== 'cancelled') {
           actionBtns += `
             <button class="btn btn-secondary" style="margin-left:8px" onclick="generateToken()">🔑 生成签到码</button>
             <button class="btn btn-primary" style="margin-left:8px" onclick="showCheckinEntry()">📋 签到入口</button>
@@ -111,7 +116,7 @@
       }
 
       let qrSection = '';
-      if (a.status === 'ongoing' && a.checkin_token) {
+      if (isOngoing && a.checkin_token) {
         qrSection = `
           <div class="card" id="qrCard" style="text-align:center">
             <div class="card-header">
@@ -164,7 +169,7 @@
             <div style="flex:1;min-width:300px">
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
                 <h1 style="font-size:24px;font-weight:700">${a.title}</h1>
-                ${UI.badgeStatus(a.status)}
+                ${UI.activityBadge(a)}
                 ${a.points > 0 ? `<span class="badge" style="background:#fef3c7;color:#92400e">⭐ ${a.points} 积分</span>` : ''}
                 <span class="badge" style="background:#e0e7ff;color:#3730a3">${a.activity_type || '活动'}</span>
               </div>
@@ -226,32 +231,95 @@
       if (!currentRegistrations.length) {
         return `<div class="empty"><div class="empty-icon">📭</div>暂无报名学生</div>`;
       }
+
+      const filterRegStatus = document.getElementById('filterRegStatus')?.value || '';
+      const filterCheckinStatus = document.getElementById('filterCheckinStatus')?.value || '';
+
+      let filteredList = currentRegistrations.filter(r => {
+        if (filterRegStatus && r.status !== filterRegStatus) return false;
+        if (filterCheckinStatus) {
+          if (filterCheckinStatus === 'checked') {
+            if (!r.checkin_status) return false;
+          } else if (filterCheckinStatus === 'unchecked') {
+            if (r.checkin_status) return false;
+          } else if (filterCheckinStatus === 'normal' || filterCheckinStatus === 'late') {
+            if (r.checkin_status !== filterCheckinStatus) return false;
+          }
+        }
+        return true;
+      });
+
+      const totalCount = currentRegistrations.length;
+      const checkedCount = currentRegistrations.filter(r => r.checkin_status).length;
+      const uncheckedCount = totalCount - checkedCount;
+
       return `
-        <table>
-          <thead>
-            <tr><th>学号</th><th>姓名</th><th>报名时间</th><th>状态</th><th>签到状态</th><th>备注</th></tr>
-          </thead>
-          <tbody>
-            ${currentRegistrations.map(r => {
-              const checkin = currentReviews.length ? null : null;
-              return `
-                <tr>
-                  <td>${r.student_no || '-'}</td>
-                  <td>${r.student_name || '-'}</td>
-                  <td>${UI.formatDateTime(r.registered_at)}</td>
-                  <td>${UI.badgeStatus(r.status, 'reg')}</td>
-                  <td>-</td>
-                  <td style="color:var(--text-muted);font-size:12px">${r.remark || '-'}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div style="display:flex;gap:12px;font-size:13px;color:var(--text-muted);flex-wrap:wrap">
+            <span>总计：<strong style="color:var(--text)">${totalCount}</strong> 人</span>
+            <span>已签到：<strong style="color:var(--secondary)">${checkedCount}</strong> 人</span>
+            <span>未签到：<strong style="color:var(--warning)">${uncheckedCount}</strong> 人</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <select id="filterRegStatus" onchange="renderDetail()" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px">
+              <option value="">全部报名状态</option>
+              <option value="registered" ${filterRegStatus === 'registered' ? 'selected' : ''}>已报名</option>
+              <option value="waitlist" ${filterRegStatus === 'waitlist' ? 'selected' : ''}>候补</option>
+              <option value="cancelled" ${filterRegStatus === 'cancelled' ? 'selected' : ''}>已取消</option>
+            </select>
+            <select id="filterCheckinStatus" onchange="renderDetail()" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px">
+              <option value="">全部签到状态</option>
+              <option value="checked" ${filterCheckinStatus === 'checked' ? 'selected' : ''}>已签到</option>
+              <option value="unchecked" ${filterCheckinStatus === 'unchecked' ? 'selected' : ''}>未签到</option>
+              <option value="normal" ${filterCheckinStatus === 'normal' ? 'selected' : ''}>正常签到</option>
+              <option value="late" ${filterCheckinStatus === 'late' ? 'selected' : ''}>迟到</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>学号</th>
+                <th>姓名</th>
+                <th>专业/年级</th>
+                <th>报名时间</th>
+                <th>报名状态</th>
+                <th>签到状态</th>
+                <th>签到时间</th>
+                <th>获得积分</th>
+                <th>备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredList.length ? filteredList.map(r => {
+                let checkinBadge = '<span style="color:var(--text-muted);font-size:12px">未签到</span>';
+                if (r.checkin_status) {
+                  checkinBadge = UI.badgeStatus(r.checkin_status);
+                }
+                return `
+                  <tr>
+                    <td>${r.student_no || '-'}</td>
+                    <td>${r.student_name || '-'}</td>
+                    <td style="font-size:12px;color:var(--text-muted)">${r.major || '-'} / ${r.grade || '-'}</td>
+                    <td style="font-size:12px">${UI.formatDateTime(r.registered_at)}</td>
+                    <td>${UI.badgeStatus(r.status, 'reg')}</td>
+                    <td>${checkinBadge}</td>
+                    <td style="font-size:12px">${UI.formatDateTime(r.checkin_time)}</td>
+                    <td>${r.points_awarded ? `⭐ ${r.points_awarded}` : '-'}</td>
+                    <td style="color:var(--text-muted);font-size:12px">${r.remark || '-'}</td>
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="9" class="empty"><div class="empty-icon">📭</div>暂无符合条件的报名记录</td></tr>`}
+            </tbody>
+          </table>
+        </div>
       `;
     }
 
     function renderReviewsTab() {
-      if (currentActivity.status !== 'ended') {
+      const ds = UI.computeActivityDisplayStatus(currentActivity);
+      if (ds.status !== 'ended') {
         return `<div class="empty"><div class="empty-icon">⏳</div>活动结束后开放评价</div>`;
       }
 
@@ -509,9 +577,17 @@
         UI.toast('暂无已报名学生', 'warning');
         return;
       }
+      const now = new Date();
+      const defaultTime = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+        + 'T' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
       UI.modal(`
         <h3>✍️ 手动签到</h3>
-        <div style="max-height:400px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">
+        <div class="form-group" style="margin-bottom:12px">
+          <label>签到时间（留空则使用当前时间）</label>
+          <input type="datetime-local" id="manualCheckinTime" value="${defaultTime}">
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px">用于补录历史签到记录</div>
+        </div>
+        <div style="max-height:360px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">
           ${registered.map(r => `
             <div style="display:flex;align-items:center;padding:10px;border-bottom:1px solid var(--border);gap:10px">
               <input type="checkbox" value="${r.student_id}" class="check-student">
@@ -521,6 +597,7 @@
                 <div style="font-weight:600">${r.student_name}</div>
                 <div style="font-size:12px;color:var(--text-muted)">${r.student_no}</div>
               </div>
+              ${r.checkin_status ? `<span style="font-size:12px;color:var(--secondary)">✅ 已签到</span>` : ''}
             </div>
           `).join('')}
         </div>
@@ -528,19 +605,24 @@
           <button class="btn btn-secondary" onclick="UI.closeModal()">取消</button>
           <button class="btn btn-primary" onclick="submitManualCheckin()">✅ 确认签到</button>
         </div>
-      `, 520);
+      `, 560);
     }
 
     async function submitManualCheckin() {
       const student_ids = [...document.querySelectorAll('.check-student:checked')].map(c => parseInt(c.value));
       const late_ids = [...document.querySelectorAll('.late-student:checked')].map(c => parseInt(c.value));
+      const timeInput = document.getElementById('manualCheckinTime')?.value;
+      let checkin_time = null;
+      if (timeInput) {
+        checkin_time = timeInput.replace('T', ' ') + ':00';
+      }
       if (!student_ids.length) {
         return UI.toast('请选择要签到的学生', 'warning');
       }
       try {
         const resp = await API.post('/checkins/manual', {
           activity_id: currentActivity.id,
-          student_ids, late_ids
+          student_ids, late_ids, checkin_time
         });
         UI.toast(resp.message || '签到完成', 'success');
         UI.closeModal();
